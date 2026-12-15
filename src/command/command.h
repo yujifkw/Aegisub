@@ -29,6 +29,8 @@
 
 #include <libaegisub/exception.h>
 
+#include "tensho/icons.h" // Tensho
+
 namespace agi { struct Context; }
 
 #define CMD_NAME(a) const char* name() const override { return a; }
@@ -37,7 +39,9 @@ namespace agi { struct Context; }
 #define STR_HELP(a) wxString StrHelp() const override { return _(a); }
 #define CMD_TYPE(a) int Type() const override { using namespace cmd; return a; }
 
+// Tensho: com os temas tensho-*, os comandos mapeados em tensho/icons_core.h usam o ícone de linha fina.
 #define CMD_ICON(icon) wxBitmapBundle Icon(int height, wxLayoutDirection dir = wxLayout_LeftToRight) const override { \
+	if (auto tensho_icon = ::tensho::icons::Bundle(name(), height); tensho_icon.IsOk()) return tensho_icon; \
 	return GETBUNDLEDIR(icon, height, dir); \
 }
 

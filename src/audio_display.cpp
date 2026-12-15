@@ -40,6 +40,7 @@
 #include "include/aegisub/context.h"
 #include "include/aegisub/hotkey.h"
 #include "options.h"
+#include "tensho/modern.h" // Tensho Edition
 #include "project.h"
 #include "utils.h"
 #include "video_controller.h"
@@ -574,7 +575,7 @@ public:
 };
 
 AudioDisplay::AudioDisplay(wxWindow *parent, AudioController *controller, agi::Context *context)
-: wxWindow(parent, -1, wxDefaultPosition, wxDefaultSize, wxWANTS_CHARS|wxBORDER_SIMPLE)
+: wxWindow(parent, -1, wxDefaultPosition, wxDefaultSize, wxWANTS_CHARS|(tensho::Modern() ? wxBORDER_NONE : wxBORDER_SIMPLE))
 , audio_open_connection(context->project->AddAudioProviderListener(&AudioDisplay::OnAudioOpen, this))
 , context(context)
 , audio_renderer(std::make_unique<AudioRenderer>())

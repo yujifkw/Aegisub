@@ -23,6 +23,8 @@ struct Palette {
 /// Tema aplicado agora. Antes de ApplyInitial devolve a paleta clássica (clara).
 Palette const& Ui();
 bool IsDark();
+/// Visual novo (cartões, ícones de linha, grade lisa): vale em todos os temas menos o `classico`.
+bool Modern();
 
 struct Info {
 	std::string id;

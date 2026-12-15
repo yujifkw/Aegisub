@@ -45,6 +45,7 @@
 #include "selection_controller.h"
 #include "subs_controller.h"
 #include "video_controller.h"
+#include "tensho/modern.h" // Tensho Edition
 
 #include <libaegisub/util.h>
 
@@ -62,7 +63,7 @@ enum {
 };
 
 BaseGrid::BaseGrid(wxWindow* parent, agi::Context *context)
-: wxWindow(parent, -1, wxDefaultPosition, wxDefaultSize, wxWANTS_CHARS | (OPT_GET("App/Dark Mode")->GetBool() ? wxBORDER_SIMPLE : wxSUNKEN_BORDER))
+: wxWindow(parent, -1, wxDefaultPosition, wxDefaultSize, wxWANTS_CHARS | (tensho::Modern() ? wxBORDER_NONE : OPT_GET("App/Dark Mode")->GetBool() ? wxBORDER_SIMPLE : wxSUNKEN_BORDER))
 , scrollBar(new wxScrollBar(this, GRID_SCROLLBAR, wxDefaultPosition, wxDefaultSize, wxSB_VERTICAL))
 , context(context)
 , columns(GetGridColumns())
@@ -95,6 +96,7 @@ BaseGrid::BaseGrid(wxWindow* parent, agi::Context *context)
 
 		OPT_SUB("Subtitle/Grid/Font Face", &BaseGrid::UpdateStyle, this),
 		OPT_SUB("Subtitle/Grid/Font Size", &BaseGrid::UpdateStyle, this),
+		OPT_SUB("Tensho/Grid/Row Padding", &BaseGrid::UpdateStyle, this),
 		OPT_SUB("Colour/Subtitle Grid/Active Border", &BaseGrid::UpdateStyle, this),
 		OPT_SUB("Colour/Subtitle Grid/Background/Background", &BaseGrid::UpdateStyle, this),
 		OPT_SUB("Colour/Subtitle Grid/Background/Comment", &BaseGrid::UpdateStyle, this),
@@ -184,7 +186,7 @@ void BaseGrid::UpdateStyle() {
 	dc.SetFont(font);
 
 	// Set line height
-	lineHeight = dc.GetCharHeight() + 4;
+	lineHeight = dc.GetCharHeight() + 4 + tensho::grid::RowPadding(); // Tensho: linhas mais altas no visual novo
 
 	// Set row brushes
 	row_colors.Default.SetColour(to_wx(OPT_GET("Colour/Subtitle Grid/Background/Background")->GetColor()));
@@ -327,8 +329,12 @@ void BaseGrid::OnPaint(wxPaintEvent &) {
 
 	// First grid row
 	wxPen grid_pen(to_wx(OPT_GET("Colour/Subtitle Grid/Lines")->GetColor()));
+	// Tensho Edition (2.3c): no visual novo o cartão faz a borda, a grade só tem traços horizontais, o texto fica
+	// centrado na linha mais alta e a linha ativa ganha uma barra lateral
+	const bool modern = tensho::Modern();
+	const int text_off = modern ? tensho::grid::RowPadding() / 2 : 0;
 	dc.SetPen(grid_pen);
-	dc.DrawLine(0, 0, w, 0);
+	if (!modern) dc.DrawLine(0, 0, w, 0);
 	dc.SetPen(*wxTRANSPARENT_PEN);
 
 	auto paint_text = [&](wxString const& str, int x, int y, int col) {
@@ -338,12 +344,12 @@ void BaseGrid::OnPaint(wxPaintEvent &) {
 			left += (columns[col]->Width() - 6 - ext.GetWidth()) / 2;
 		}
 
-		dc.DrawText(str, left, y + 2);
+		dc.DrawText(str, left, y + 2 + text_off);
 	};
 
 	// Paint header
 	{
-		dc.SetTextForeground(text_standard);
+		dc.SetTextForeground(modern ? tensho::grid::HeaderText() : text_standard);
 		dc.SetBrush(row_colors.Header);
 		dc.DrawRectangle(0, 0, w, lineHeight);
 
@@ -409,7 +415,7 @@ void BaseGrid::OnPaint(wxPaintEvent &) {
 		int y = (i + 1) * lineHeight;
 		for (size_t j : agi::util::range(columns.size())) {
 			if (paint_columns[j])
-				columns[j]->Paint(dc, x, y, curDiag, context);
+				columns[j]->Paint(dc, x, y + text_off, curDiag, context);
 			x += columns[j]->Width();
 		}
 
@@ -421,7 +427,7 @@ void BaseGrid::OnPaint(wxPaintEvent &) {
 
 	// Draw grid columns
 	{
-		int maxH = (nDraw + 1) * lineHeight;
+		int maxH = modern ? lineHeight : (nDraw + 1) * lineHeight;   // Tensho: só o cabeçalho tem divisórias verticais
 		int x = 0;
 		dc.SetPen(grid_pen);
 		for (auto const& column : columns) {
@@ -429,14 +435,23 @@ void BaseGrid::OnPaint(wxPaintEvent &) {
 			if (x < w)
 				dc.DrawLine(x, 0, x, maxH);
 		}
-		dc.DrawLine(0, 0, 0, maxH);
-		dc.DrawLine(w, 0, w, maxH);
+		if (!modern) {
+			dc.DrawLine(0, 0, 0, maxH);
+			dc.DrawLine(w, 0, w, maxH);
+		}
 	}
 
 	if (active_line && active_line->Fold.getVisibleRow() >= yPos && active_line->Fold.getVisibleRow() < yPos + nDraw) {
-		dc.SetPen(wxPen(to_wx(OPT_GET("Colour/Subtitle Grid/Active Border")->GetColor())));
-		dc.SetBrush(*wxTRANSPARENT_BRUSH);
-		dc.DrawRectangle(0, (active_line->Fold.getVisibleRow() - yPos + 1) * lineHeight, w, lineHeight + 1);
+		if (modern) {
+			dc.SetPen(*wxTRANSPARENT_PEN);
+			dc.SetBrush(wxBrush(to_wx(OPT_GET("Colour/Subtitle Grid/Active Border")->GetColor())));
+			dc.DrawRectangle(0, (active_line->Fold.getVisibleRow() - yPos + 1) * lineHeight + 1, FromDIP(3), lineHeight);
+		}
+		else {
+			dc.SetPen(wxPen(to_wx(OPT_GET("Colour/Subtitle Grid/Active Border")->GetColor())));
+			dc.SetBrush(*wxTRANSPARENT_BRUSH);
+			dc.DrawRectangle(0, (active_line->Fold.getVisibleRow() - yPos + 1) * lineHeight, w, lineHeight + 1);
+		}
 	}
 }
 

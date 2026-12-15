@@ -605,6 +605,9 @@
 	"Tensho" : {
 		"Theme" : "sistema",
 		"Theme Applied" : "",
+		"Grid" : {
+			"Row Padding" : 4
+		},
 		"Preview" : {
 			"Visible" : false,
 			"Detached" : false,

@@ -36,6 +36,11 @@
 #include <wx/frame.h>
 #include <wx/toolbar.h>
 
+#ifdef _WIN32
+#include "tensho/icons.h" // Tensho: ícones de linha fina, cores do tema
+#include "tensho/theme.h"
+#endif
+
 namespace {
 	json::Object const& get_root() {
 		static json::Object root;
@@ -68,13 +73,33 @@ namespace {
 		/// Listener for hotkey change signal
 		agi::signal::Connection hotkeys_changed_slot;
 
+#ifdef _WIN32
+		// Tensho: refaz a barra quando o tema muda; guarda o estado ligado dos botões
+		// para trocar o ícone para a cor de destaque
+		int theme_listener = 0;
+		std::vector<char> tensho_active;
+
+		void TenshoInit() {
+			theme_listener = tensho::theme::AddListener([this] { RegenerateToolbar(); });
+		}
+#endif
+
 		/// Enable/disable the toolbar buttons
 		void OnIdle(wxIdleEvent &) {
 			for (size_t i = 0; i < commands.size(); ++i) {
 				if (commands[i]->Type() & cmd::COMMAND_VALIDATE)
 					EnableTool(TOOL_ID_BASE + i, commands[i]->Validate(context));
-				if (commands[i]->Type() & cmd::COMMAND_TOGGLE || commands[i]->Type() & cmd::COMMAND_RADIO)
-					ToggleTool(TOOL_ID_BASE + i, commands[i]->IsActive(context));
+				if (commands[i]->Type() & cmd::COMMAND_TOGGLE || commands[i]->Type() & cmd::COMMAND_RADIO) {
+					bool active = commands[i]->IsActive(context);
+					ToggleTool(TOOL_ID_BASE + i, active);
+#ifdef _WIN32
+					if (i < tensho_active.size() && tensho_active[i] != (active ? 1 : 0)) {
+						tensho_active[i] = active ? 1 : 0;
+						if (auto b = tensho::icons::Bundle(commands[i]->name(), tensho::icons::ToolbarSize(icon_size), active); b.IsOk())
+							SetToolNormalBitmap(TOOL_ID_BASE + i, b);
+					}
+#endif
+				}
 			}
 		}
 
@@ -94,6 +119,9 @@ namespace {
 			Unbind(wxEVT_IDLE, &Toolbar::OnIdle, this);
 			ClearTools();
 			commands.clear();
+#ifdef _WIN32
+			tensho_active.clear();
+#endif
 			Populate();
 		}
 
@@ -136,7 +164,13 @@ namespace {
 					flags & cmd::COMMAND_TOGGLE ? wxITEM_CHECK :
 					wxITEM_NORMAL;
 
-				AddTool(TOOL_ID_BASE + commands.size(), command->StrDisplay(context), command->Icon(icon_size, GetLayoutDirection()), command->GetTooltip(ht_context), kind);
+				wxBitmapBundle icon = command->Icon(icon_size, GetLayoutDirection());
+#ifdef _WIN32
+				// Tensho: ícone de linha fina, no tamanho das barras do tema novo
+				if (auto t = tensho::icons::Bundle(command_name.c_str(), tensho::icons::ToolbarSize(icon_size)); t.IsOk()) icon = t;
+				tensho_active.push_back(0);
+#endif
+				AddTool(TOOL_ID_BASE + commands.size(), command->StrDisplay(context), icon, command->GetTooltip(ht_context), kind);
 
 				commands.push_back(command);
 				needs_onidle = needs_onidle || flags != cmd::COMMAND_NORMAL;
@@ -147,6 +181,10 @@ namespace {
 				Bind(wxEVT_IDLE, &Toolbar::OnIdle, this);
 			}
 
+#ifdef _WIN32
+			// Tensho: mais respiro entre os botões no tema novo
+			SetToolPacking(tensho::theme::Modern() ? FromDIP(6) : 1);
+#endif
 			Realize();
 		}
 
@@ -160,6 +198,9 @@ namespace {
 		, icon_size_slot(OPT_SUB("App/Toolbar Icon Size", &Toolbar::OnIconSizeChange, this))
 		, hotkeys_changed_slot(hotkey::inst->AddHotkeyChangeListener(&Toolbar::RegenerateToolbar, this))
 		{
+#ifdef _WIN32
+			TenshoInit();
+#endif
 			Populate();
 			Bind(wxEVT_TOOL, &Toolbar::OnClick, this);
 			Bind(wxEVT_DPI_CHANGED, [this] (wxDPIChangedEvent &e) { RegenerateToolbar(); e.Skip(); });
@@ -179,10 +220,17 @@ namespace {
 		, hotkeys_changed_slot(hotkey::inst->AddHotkeyChangeListener(&Toolbar::RegenerateToolbar, this))
 		{
 			parent->SetToolBar(this);
+#ifdef _WIN32
+			TenshoInit();
+#endif
 			Populate();
 			Bind(wxEVT_TOOL, &Toolbar::OnClick, this);
 			Bind(wxEVT_DPI_CHANGED, [this] (wxDPIChangedEvent &e) { RegenerateToolbar(); e.Skip(); });
 		}
+
+#ifdef _WIN32
+		~Toolbar() override { tensho::theme::RemoveListener(theme_listener); }
+#endif
 	};
 }
 

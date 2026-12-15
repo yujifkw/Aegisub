@@ -205,6 +205,8 @@ elif host_machine.system() == 'windows'
     deps += declare_dependency(dependencies: [webview2_lib], include_directories: webview2_inc)
     deps += [cc.find_library('advapi32', required: true), cc.find_library('version', required: true), cc.find_library('shell32', required: true)]
     aegisub_src += files(
+        'tensho/icons.cpp',
+        'tensho/modern.cpp',
         'tensho/preview_panel.cpp',
         'tensho/preview_service.cpp',
         'tensho/side_selector.cpp',

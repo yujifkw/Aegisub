@@ -139,6 +139,10 @@ void Notify() {
 /// Aplica `t`: grava as cores se `write_colours`, ajusta o modo escuro e guarda a paleta.
 void Install(std::map<std::string, Theme> const& all, Theme const& t, bool write_colours) {
 	State &s = state();
+	// o estado novo vale antes de gravar as cores: quem ouve as opções (a grade) já pergunta Modern() com o tema certo
+	s.current = t;
+	s.pal = MakePalette(t.ui);
+	s.have_current = true;
 	if (write_colours) {
 		std::set<std::string> keys;
 		for (auto const& [id, th] : all) for (auto const& kv : th.colour) keys.insert(kv.first);
@@ -148,9 +152,6 @@ void Install(std::map<std::string, Theme> const& all, Theme const& t, bool write
 		try { OPT_SET("Tensho/Theme Applied")->SetString(t.id); } catch (agi::Exception const&) {}
 	}
 	try { OPT_SET("App/Dark Mode")->SetBool(t.dark); } catch (agi::Exception const&) {}
-	s.current = t;
-	s.pal = MakePalette(t.ui);
-	s.have_current = true;
 }
 
 }
@@ -162,6 +163,8 @@ Palette const& Ui() {
 }
 
 bool IsDark() { return state().have_current && state().current.dark; }
+
+bool Modern() { return state().have_current && state().current.id != "classico"; }
 
 std::vector<Info> List() {
 	std::vector<Info> out;
