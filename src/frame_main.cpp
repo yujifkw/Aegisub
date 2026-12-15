@@ -254,7 +254,7 @@ void FrameMain::UpdateTitle() {
 	newTitle << context->subsController->Filename().filename().wstring();
 
 #ifndef __WXMAC__
-	newTitle << " - Aegisub " << GetAegisubLongVersionString();
+	newTitle << " - Aegisub Tensho Edition " << GetAegisubShortVersionString();
 #endif
 
 #if defined(__WXMAC__)
