@@ -194,6 +194,22 @@ elif host_machine.system() == 'windows'
         error('Missing Windows SDK DirectWrite Library (dwrite.h / dwrite.lib)')
     endif
 
+    # Tensho Edition: painel Preview do YouTube (WebView2 direto, ligado estatico). O SDK vem do pacote NuGet
+    # Microsoft.Web.WebView2, baixado pelo dist/build-aegisub.ps1 (-Dwebview2_sdk=<pasta do pacote>).
+    webview2_sdk = get_option('webview2_sdk')
+    if webview2_sdk == ''
+        error('Tensho Edition: passe -Dwebview2_sdk=<pasta do pacote NuGet Microsoft.Web.WebView2> (dist/build-aegisub.ps1 faz isso)')
+    endif
+    webview2_lib = cc.find_library('WebView2LoaderStatic', dirs: [webview2_sdk / 'build' / 'native' / 'x64'], required: true)
+    webview2_inc = include_directories(webview2_sdk / 'build' / 'native' / 'include')
+    deps += declare_dependency(dependencies: [webview2_lib], include_directories: webview2_inc)
+    deps += [cc.find_library('advapi32', required: true), cc.find_library('version', required: true), cc.find_library('shell32', required: true)]
+    aegisub_src += files(
+        'tensho/preview_panel.cpp',
+        'tensho/preview_service.cpp',
+        'tensho/tensho_commands.cpp',
+    )
+
     res_inc = include_directories('bitmaps/windows')
     res_dep_files = files(
         'bitmaps/windows/icon.ico',

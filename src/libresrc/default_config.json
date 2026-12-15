@@ -602,6 +602,27 @@
 		}
 	},
 
+	"Tensho" : {
+		"Preview" : {
+			"Visible" : false,
+			"Detached" : false,
+			"Width" : 520,
+			"View" : "desktop",
+			"Viewer" : "off",
+			"Controls" : false,
+			"Companion Path" : "",
+			"Renderer Path" : "",
+			"Float" : {
+				"Last" : {
+					"X" : -1,
+					"Y" : -1,
+					"Width" : -1,
+					"Height" : -1
+				},
+				"Maximized" : false
+			}
+		}
+	},
 	"Version" : {
 		"Last Version" : 4040,
 		"Next Check" : 0

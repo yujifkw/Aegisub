@@ -19,6 +19,7 @@ option('fallback_nasm', type: 'boolean', value: false, description: 'Force using
 
 option('wx_version', type: 'string', value: '3.2.2', description: 'The minimum wxWidgets version to use')
 
+option('webview2_sdk', type: 'string', value: '', description: 'Tensho Edition (Windows): pasta do pacote NuGet Microsoft.Web.WebView2, para o painel Preview do YouTube')
 option('credit', type: 'string', value: '', description: 'Build credit shown in program title')
 option('official_release', type: 'boolean', value: false, description: 'Set on official builds')
 

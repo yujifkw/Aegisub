@@ -89,6 +89,9 @@ void init_timecode();
 void init_tool();
 void init_video();
 void init_visual_tools();
+#ifdef _WIN32
+void init_tensho();
+#endif
 
 void init_builtin_commands() {
 	LOG_D("command/init") << "Populating command map";
@@ -106,6 +109,9 @@ void init_builtin_commands() {
 	init_tool();
 	init_video();
 	init_visual_tools();
+#ifdef _WIN32
+	init_tensho();
+#endif
 }
 
 void clear() {

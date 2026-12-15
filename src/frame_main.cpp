@@ -59,6 +59,10 @@
 #include "video_controller.h"
 #include "video_display.h"
 
+#ifdef _WIN32
+#include "tensho/preview_panel.h"
+#endif
+
 #include <libaegisub/dispatch.h>
 #include <libaegisub/log.h>
 
@@ -206,6 +210,9 @@ void FrameMain::InitContents() {
 	TopSizer = new wxBoxSizer(wxHORIZONTAL);
 	TopSizer->Add(videoBox, 0, wxEXPAND, 0);
 	TopSizer->Add(ToolsSizer, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 5);
+#ifdef _WIN32
+	new tensho::PreviewPanel(context.get(), Panel, TopSizer); // Tensho Edition: painel Preview do YouTube
+#endif
 	MainSizer = new wxBoxSizer(wxVERTICAL);
 	MainSizer->Add(new wxStaticLine(Panel),0,wxEXPAND,0);
 	MainSizer->Add(TopSizer,0,wxEXPAND,0);

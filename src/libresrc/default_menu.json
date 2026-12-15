@@ -96,6 +96,8 @@
         { "recent" : "Keyframes" },
         {},
         { "command" : "video/detach" },
+        { "command" : "tensho/preview/toggle" },
+        { "command" : "tensho/preview/detach" },
         { "submenu" : "main/video/set zoom", "text" : "Set &Zoom" },
         { "submenu" : "main/video/override ar", "text" : "Override &AR" },
         { "command" : "video/show_overscan" },
