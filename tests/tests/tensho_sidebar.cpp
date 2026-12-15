@@ -191,3 +191,14 @@ TEST(tensho_sidebar, migrate_alt_hotkeys_keeps_user_changes) {
 	EXPECT_EQ(map.find(ToolId("Shake"))->second.Str(), "Ctrl-5");
 	EXPECT_EQ(map.find(ToolId("Transform"))->second.Str(), "Ctrl-6");
 }
+
+TEST(tensho_sidebar, master_menu_not_in_panel) {
+	using namespace tensho::sidebar;
+	EXPECT_TRUE(IsMasterMenu("automation/lua/TenshoScripts/-TenshoScripts"));
+	EXPECT_FALSE(IsMasterMenu("automation/lua/TenshoScripts/TenshoScripts/Fadeworks"));
+	EXPECT_FALSE(IsMasterMenu("video/play"));
+	auto s = BuildLayout({"automation/lua/TenshoScripts/-TenshoScripts", "video/play"},
+	                     [](std::string const&) { return true; }, {});
+	ASSERT_EQ(s.favorites.size(), 1u);
+	EXPECT_EQ(s.favorites[0], "video/play");
+}

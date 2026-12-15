@@ -7817,6 +7817,9 @@ msgstr "precisa de chave de licença"
 msgid "No key saved"
 msgstr "Nenhuma chave"
 
+msgid "Change key"
+msgstr "Trocar chave"
+
 msgid "Saved key: %s"
 msgstr "Chave salva: %s"
 

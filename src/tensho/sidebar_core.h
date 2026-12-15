@@ -182,11 +182,20 @@ struct Sections {
 
 /// `favorite_ids`: opção Tensho/Favorites. `exists`: o comando está registrado? `tool_ids`: todos os comandos do
 /// loader registrados. Favoritos sem comando somem; repetidos contam uma vez.
+/// O menu mestre do loader ("-TenshoScripts", o dropdown antigo com o botao Voltar) nao entra no painel:
+/// as ferramentas ja estao listadas uma a uma. Continua na paleta e no menu Automacao.
+inline bool IsMasterMenu(std::string_view id) {
+	constexpr std::string_view prefix = "automation/lua/TenshoScripts/";
+	if (id.size() <= prefix.size() || id.substr(0, prefix.size()) != prefix) return false;
+	auto rest = id.substr(prefix.size());
+	return rest.find('/') == std::string_view::npos && !rest.empty() && rest[0] == '-';
+}
+
 inline Sections BuildLayout(std::vector<std::string> const& favorite_ids, std::function<bool(std::string const&)> const& exists,
                           std::vector<std::string> const& tool_ids) {
 	Sections out;
 	for (auto const& id : favorite_ids) {
-		if (id.empty() || std::find(out.favorites.begin(), out.favorites.end(), id) != out.favorites.end()) continue;
+		if (id.empty() || IsMasterMenu(id) || std::find(out.favorites.begin(), out.favorites.end(), id) != out.favorites.end()) continue;
 		if (exists(id)) out.favorites.push_back(id);
 	}
 	// ordem do loader; as desconhecidas depois, na ordem recebida

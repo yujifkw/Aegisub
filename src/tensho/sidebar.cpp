@@ -469,7 +469,8 @@ private:
 class LicenseBox final : public wxPanel {
 public:
 	wxTextCtrl *edit;
-	wxButton *save, *remove;
+	wxButton *save, *remove, *change;
+	bool editing = false;   ///< com chave salva, o campo so aparece depois de "Trocar chave"
 	wxStaticText *title, *status;
 	std::function<void()> on_changed;
 
@@ -483,9 +484,11 @@ public:
 		edit->SetMaxLength(40);
 		save = new wxButton(this, wxID_ANY, _("Save"), wxDefaultPosition, wxSize(FromDIP(40), -1));
 		remove = new wxButton(this, wxID_ANY, _("Remove"), wxDefaultPosition, wxSize(FromDIP(40), -1));
+		change = new wxButton(this, wxID_ANY, _("Change key"), wxDefaultPosition, wxSize(FromDIP(40), -1));
 		status = new wxStaticText(this, wxID_ANY, "");
 		auto *buttons = new wxBoxSizer(wxHORIZONTAL);
 		buttons->Add(save, 1, wxRIGHT, FromDIP(6));
+		buttons->Add(change, 1, wxRIGHT, FromDIP(6));
 		buttons->Add(remove, 1);
 		auto *s = new wxBoxSizer(wxVERTICAL);
 		s->Add(title, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
@@ -496,6 +499,7 @@ public:
 		edit->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent &) { Save(); });
 		save->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { Save(); });
 		remove->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { Remove(); });
+		change->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { editing = true; ShowState(false); edit->SetFocus(); });
 		SetBackgroundStyle(wxBG_STYLE_PAINT);
 		Bind(wxEVT_PAINT, [this](wxPaintEvent &) {
 			wxAutoBufferedPaintDC dc(this);
@@ -530,7 +534,13 @@ public:
 		status->SetForegroundColour(error ? wxColour(229, 72, 77) : (message.IsEmpty() ? theme::Ui().text2 : theme::Ui().accent));
 		status->SetLabel(text);
 		status->Wrap(FromDIP(kExpandedWidth - 14 - 24));   // largura fixa: o painel ainda pode nao ter tamanho aqui
-		remove->Enable(!SavedKey().empty());
+		// Tensho: com a chave salva, o campo e o Salvar somem; "Trocar chave" os traz de volta
+		bool has = !SavedKey().empty();
+		bool show_edit = !has || editing;
+		edit->Show(show_edit);
+		save->Show(show_edit);
+		change->Show(has && !editing);
+		remove->Show(has);
 		Layout();
 		if (GetParent()) GetParent()->Layout();
 	}
@@ -546,6 +556,7 @@ public:
 			return;
 		}
 		edit->Clear();
+		editing = false;
 		ShowState(false);
 		Diag("chave salva: " + MaskKey(key));
 		if (on_changed) on_changed();
@@ -557,6 +568,7 @@ public:
 			ShowState(true, _("Could not write the license file."));
 			return;
 		}
+		editing = false;
 		ShowState(false);
 		Diag("chave removida");
 		if (on_changed) on_changed();
