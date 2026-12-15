@@ -203,11 +203,13 @@ elif host_machine.system() == 'windows'
     webview2_lib = cc.find_library('WebView2LoaderStatic', dirs: [webview2_sdk / 'build' / 'native' / 'x64'], required: true)
     webview2_inc = include_directories(webview2_sdk / 'build' / 'native' / 'include')
     deps += declare_dependency(dependencies: [webview2_lib], include_directories: webview2_inc)
-    deps += [cc.find_library('advapi32', required: true), cc.find_library('version', required: true), cc.find_library('shell32', required: true)]
+    deps += [cc.find_library('advapi32', required: true), cc.find_library('version', required: true), cc.find_library('shell32', required: true), cc.find_library('dwmapi', required: true)]
     aegisub_src += files(
         'tensho/card.cpp',
         'tensho/icons.cpp',
         'tensho/modern.cpp',
+        'tensho/palette.cpp',
+        'tensho/palette_match.cpp',
         'tensho/preview_panel.cpp',
         'tensho/preview_service.cpp',
         'tensho/side_selector.cpp',

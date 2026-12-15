@@ -135,6 +135,7 @@
         { "command" : "app/language" },
         { "command" : "app/options", "special" : "options" },
         { "command" : "tensho/ui/mode" },
+        { "command" : "tensho/palette" },
         {},
         { "command" : "app/display/subs" },
         { "command" : "app/display/video_subs" },

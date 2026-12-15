@@ -4,6 +4,8 @@
 
 #include "preview_panel.h"
 
+#include "palette.h"
+
 #include "json_lite.h"
 #include "preview_service.h"
 #include "theme.h"
@@ -1044,6 +1046,7 @@ void PreviewPanel::PollCmdFile() {
 		else if (l.rfind("theme ", 0) == 0) { OPT_SET("Tensho/Theme")->SetString(l.substr(6)); theme::ApplyCurrent(); }
 		else if (l == "showvideo") { if (auto *f = dynamic_cast<FrameMain *>(context->parent)) f->SetDisplayMode(1, -1); }
 		else if (l == "snapshot") Diag("SNAPSHOT " + Snapshot());
+		else palette::TestCommand(context, l);
 	}
 }
 

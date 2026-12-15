@@ -7739,3 +7739,48 @@ msgstr "Foco (o essencial para legendar para o YouTube)"
 
 msgid "Classic (everything, like Aegisub)"
 msgstr "Clássico (tudo, como no Aegisub)"
+
+msgid "Tensho"
+msgstr "Tensho"
+
+msgid "Editing"
+msgstr "Edição"
+
+msgid "Subtitle"
+msgstr "Legenda"
+
+msgid "Timing"
+msgstr "Tempos"
+
+msgid "Tools"
+msgstr "Ferramentas"
+
+msgid "Application"
+msgstr "Aplicativo"
+
+msgid "Help"
+msgstr "Ajuda"
+
+msgid "Keyframes"
+msgstr "Quadros-chave"
+
+msgid "Timecodes"
+msgstr "Códigos de tempo"
+
+msgid "Favorites"
+msgstr "Favoritos"
+
+msgid "Recent commands"
+msgstr "Recentes"
+
+msgid "unavailable right now"
+msgstr "indisponível agora"
+
+msgid "No commands found"
+msgstr "Nenhum comando encontrado"
+
+msgid "Search command..."
+msgstr "Buscar comando…"
+
+msgid "All commands"
+msgstr "Todos os comandos"

@@ -14,6 +14,7 @@ tests_deps = [
 tests_src = [
     'support/main.cpp',
     'support/util.cpp',
+    '../src/tensho/palette_match.cpp',
 
     'tests/access.cpp',
     'tests/audio.cpp',
@@ -44,6 +45,7 @@ tests_src = [
     'tests/thesaurus.cpp',
     'tests/tensho_icons.cpp',
     'tests/tensho_mode.cpp',
+    'tests/tensho_palette.cpp',
     'tests/tensho_theme.cpp',
     'tests/time.cpp',
     'tests/type_name.cpp',

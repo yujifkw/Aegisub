@@ -177,6 +177,9 @@
 		"subtitle/save/as" : [
 			"Ctrl-Shift-S"
 		],
+		"tensho/palette" : [
+			"Ctrl-Space"
+		],
 		"time/frame/current" : [
 			"Ctrl-6"
 		],
@@ -193,7 +196,7 @@
 			"Ctrl-3"
 		],
 		"video/focus_seek" : [
-			"Ctrl-Space"
+			"Ctrl-Shift-Space"
 		],
 		"video/frame/next" : [
 			"Ctrl-KP_6"

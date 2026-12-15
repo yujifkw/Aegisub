@@ -3,6 +3,7 @@
 
 #include "command/command.h"
 
+#include "palette.h"
 #include "preview_panel.h"
 #include "ui_mode.h"
 
@@ -59,6 +60,16 @@ struct tensho_preview_detach final : public Command {
 	}
 };
 
+struct tensho_palette final : public Command {
+	CMD_NAME("tensho/palette")
+	STR_MENU("Paleta de comandos...")
+	STR_DISP("Paleta de comandos")
+	STR_HELP("Busca qualquer comando pelo nome: digite algumas letras e Enter executa (Ctrl+D marca como favorito)")
+	CMD_TYPE(COMMAND_NORMAL)
+
+	void operator()(agi::Context *c) override { tensho::palette::Toggle(c); }
+};
+
 struct tensho_ui_mode final : public Command {
 	CMD_NAME("tensho/ui/mode")
 	STR_MENU("Modo &Foco")
@@ -79,6 +90,7 @@ void init_tensho() {
 	reg(std::make_unique<tensho_preview_mode>());
 	reg(std::make_unique<tensho_preview_detach>());
 	reg(std::make_unique<tensho_ui_mode>());
+	reg(std::make_unique<tensho_palette>());
 }
 
 }

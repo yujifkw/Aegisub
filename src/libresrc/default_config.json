@@ -606,6 +606,14 @@
 		"Theme" : "sistema",
 		"Theme Applied" : "",
 		"UI Mode" : "foco",
+		"Favorites" : [
+			{"string" : ""}
+		],
+		"Palette" : {
+			"Recent" : [
+				{"string" : ""}
+			]
+		},
 		"Grid" : {
 			"Row Padding" : 4
 		},
