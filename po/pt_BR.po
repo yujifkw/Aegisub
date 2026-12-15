@@ -7784,3 +7784,47 @@ msgstr "Buscar comando…"
 
 msgid "All commands"
 msgstr "Todos os comandos"
+
+# Tensho Edition: etapa 2.4 (painel lateral)
+
+msgid "License key"
+msgstr "Chave de licença"
+
+msgid "Exclusive"
+msgstr "Exclusivas"
+
+msgid "Move up"
+msgstr "Mover para cima"
+
+msgid "Move down"
+msgstr "Mover para baixo"
+
+msgid "Add to favorites"
+msgstr "Favoritar"
+
+msgid "Remove from favorites"
+msgstr "Remover dos favoritos"
+
+msgid "Collapse panel"
+msgstr "Recolher painel"
+
+msgid "Expand panel"
+msgstr "Abrir painel"
+
+msgid "needs a license key"
+msgstr "precisa de chave de licença"
+
+msgid "No key saved"
+msgstr "Nenhuma chave"
+
+msgid "Saved key: %s"
+msgstr "Chave salva: %s"
+
+msgid "The key must look like TS-XXXX-XXXX-XXXX-XXXX (capital letters and numbers)."
+msgstr "A chave deve ser no formato TS-XXXX-XXXX-XXXX-XXXX (letras maiúsculas e números)."
+
+msgid "Could not write the license file."
+msgstr "Não foi possível gravar o arquivo da licença."
+
+msgid "Enter your license key to unlock this tool."
+msgstr "Digite sua chave de licença para liberar esta ferramenta."

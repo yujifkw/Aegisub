@@ -180,6 +180,9 @@
 		"tensho/palette" : [
 			"Ctrl-Space"
 		],
+		"tensho/sidebar/toggle" : [
+			"Ctrl-Shift-T"
+		],
 		"time/frame/current" : [
 			"Ctrl-6"
 		],

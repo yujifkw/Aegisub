@@ -23,6 +23,8 @@
 
 #include <libaegisub/path.h>
 
+#include "tensho/sidebar_core.h" // Tensho: migracao tensho-2
+
 #include <boost/range/algorithm/find.hpp>
 #include <boost/range/iterator_range.hpp>
 #include <wx/intl.h>
@@ -110,6 +112,30 @@ namespace {
 		migrate_hotkeys(added);
 	}
 
+	// Tensho (painel lateral, 2.4): Alt-1..9 passam a abrir as favoritas (tensho/favorite/N) em vez das nove macros
+	// fixas do preset antigo; so troca o Alt-N que ainda aponta para a macro original. A lista de favoritos recebe
+	// as nove macros na ordem de Alt-1..9 (depois, os favoritos que ja existiam), para cada atalho continuar
+	// abrindo a mesma ferramenta. Ctrl-Shift-T (painel) entra se a tecla estiver livre.
+	void migrate_tensho_2() {
+		auto hk_map = hotkey::inst->GetHotkeyMap();
+		if (tensho::sidebar::MigrateAltHotkeys(hk_map) > 0)
+			hotkey::inst->SetHotkeyMap(std::move(hk_map));
+
+		const char *added[][3] = {
+			{"tensho/sidebar/toggle", "Default", "Ctrl-Shift-T"},
+			{nullptr}
+		};
+		migrate_hotkeys(added);
+
+		try {
+			std::vector<std::string> current;
+			for (auto const& s : OPT_GET("Tensho/Favorites")->GetListString())
+				if (!s.empty()) current.push_back(s);
+			OPT_SET("Tensho/Favorites")->SetListString(tensho::sidebar::SeedFavorites(current));
+		}
+		catch (agi::Exception const&) { }
+	}
+
 }
 
 namespace hotkey {
@@ -166,6 +192,12 @@ void init() {
 	if (boost::find(migrations, "tensho-1") == end(migrations)) {
 		migrate_tensho_1();
 		migrations.emplace_back("tensho-1");
+	}
+
+	// Tensho: ver migrate_tensho_2
+	if (boost::find(migrations, "tensho-2") == end(migrations)) {
+		migrate_tensho_2();
+		migrations.emplace_back("tensho-2");
 	}
 
 	OPT_SET("App/Hotkey Migrations")->SetListString(std::move(migrations));

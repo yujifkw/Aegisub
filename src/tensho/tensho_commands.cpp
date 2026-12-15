@@ -5,6 +5,7 @@
 
 #include "palette.h"
 #include "preview_panel.h"
+#include "sidebar.h"
 #include "ui_mode.h"
 
 #include "options.h"
@@ -83,6 +84,44 @@ struct tensho_ui_mode final : public Command {
 		OPT_SET("Tensho/UI Mode")->SetString(tensho::mode::Focus() ? "classico" : "foco");
 	}
 };
+
+struct tensho_sidebar_toggle final : public Command {
+	CMD_NAME("tensho/sidebar/toggle")
+	STR_MENU("Painel &Tensho")
+	STR_DISP("Painel Tensho")
+	STR_HELP("Mostra ou esconde o painel lateral com as ferramentas do TenshoScripts")
+	CMD_TYPE(COMMAND_TOGGLE)
+
+	bool IsActive(const agi::Context *c) override { return tensho::sidebar::IsVisible(const_cast<agi::Context *>(c)); }
+	void operator()(agi::Context *c) override { tensho::sidebar::ToggleVisible(c); }
+};
+
+struct tensho_sidebar_collapse final : public Command {
+	CMD_NAME("tensho/sidebar/collapse")
+	STR_MENU("Recolher painel Tensho")
+	STR_DISP("Recolher painel Tensho")
+	STR_HELP("Recolhe o painel lateral so com os icones, ou o abre de novo")
+	CMD_TYPE(COMMAND_TOGGLE)
+
+	bool IsActive(const agi::Context *c) override { return tensho::sidebar::IsCollapsed(const_cast<agi::Context *>(c)); }
+	void operator()(agi::Context *c) override { tensho::sidebar::ToggleCollapsed(c); }
+};
+
+/// tensho/favorite/1..9: executa a N-esima favorita (Tensho/Favorites), a mesma que o painel lateral mostra com "Alt N".
+struct tensho_favorite final : public Command {
+	explicit tensho_favorite(int n) : n(n), id("tensho/favorite/" + std::to_string(n)) { }
+	const char *name() const override { return id.c_str(); }
+	wxString StrMenu(const agi::Context *) const override { return wxString::Format(_("Favorito %d"), n); }
+	wxString StrDisplay(const agi::Context *) const override { return wxString::Format(_("Favorito %d"), n); }
+	wxString StrHelp() const override { return _("Executa a favorita deste numero (a mesma do painel lateral)"); }
+	CMD_TYPE(COMMAND_NORMAL)
+
+	void operator()(agi::Context *c) override { tensho::sidebar::RunFavorite(c, n); }
+
+private:
+	int n;
+	std::string id;
+};
 }
 
 void init_tensho() {
@@ -91,6 +130,9 @@ void init_tensho() {
 	reg(std::make_unique<tensho_preview_detach>());
 	reg(std::make_unique<tensho_ui_mode>());
 	reg(std::make_unique<tensho_palette>());
+	reg(std::make_unique<tensho_sidebar_toggle>());
+	reg(std::make_unique<tensho_sidebar_collapse>());
+	for (int n = 1; n <= 9; ++n) reg(std::make_unique<tensho_favorite>(n));
 }
 
 }

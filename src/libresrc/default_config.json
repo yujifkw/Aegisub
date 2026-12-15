@@ -607,8 +607,20 @@
 		"Theme Applied" : "",
 		"UI Mode" : "foco",
 		"Favorites" : [
-			{"string" : ""}
+			{"string" : "automation/lua/TenshoScripts/TenshoScripts/Fadeworks"},
+			{"string" : "automation/lua/TenshoScripts/TenshoScripts/Glitch"},
+			{"string" : "automation/lua/TenshoScripts/TenshoScripts/Karaoke FX"},
+			{"string" : "automation/lua/TenshoScripts/TenshoScripts/Rainbow Wave"},
+			{"string" : "automation/lua/TenshoScripts/TenshoScripts/Shake"},
+			{"string" : "automation/lua/TenshoScripts/TenshoScripts/Transform"},
+			{"string" : "automation/lua/TenshoScripts/TenshoScripts/Text and Font FX"},
+			{"string" : "automation/lua/TenshoScripts/TenshoScripts/Split Lines"},
+			{"string" : "automation/lua/TenshoScripts/TenshoScripts/Fix Lines"}
 		],
+		"Sidebar" : {
+			"Visible" : true,
+			"Collapsed" : false
+		},
 		"Palette" : {
 			"Recent" : [
 				{"string" : ""}

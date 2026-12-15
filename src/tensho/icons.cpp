@@ -34,6 +34,18 @@ wxBitmapBundle Bundle(const char *command, int size, bool active) {
 	return b;
 }
 
+wxBitmapBundle ById(const char *icon, int size, wxColour const& color) {
+	std::string hex = HexOf(color);
+	static std::map<std::tuple<std::string, int, std::string>, wxBitmapBundle> cache;
+	auto key = std::make_tuple(std::string(icon), size, hex);
+	if (auto it = cache.find(key); it != cache.end()) return it->second;
+	std::string svg = BuildSvg(icon, hex, hex);
+	if (svg.empty()) return {};
+	wxBitmapBundle b = wxBitmapBundle::FromSVG(svg.c_str(), wxSize(size, size));
+	cache[key] = b;
+	return b;
+}
+
 int ToolbarSize(int option_size) {
 	return theme::Modern() ? std::max(option_size, 20) : option_size;
 }

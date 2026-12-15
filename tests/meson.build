@@ -46,6 +46,7 @@ tests_src = [
     'tests/tensho_icons.cpp',
     'tests/tensho_mode.cpp',
     'tests/tensho_palette.cpp',
+    'tests/tensho_sidebar.cpp',
     'tests/tensho_theme.cpp',
     'tests/time.cpp',
     'tests/type_name.cpp',

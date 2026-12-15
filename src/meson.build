@@ -213,6 +213,7 @@ elif host_machine.system() == 'windows'
         'tensho/preview_panel.cpp',
         'tensho/preview_service.cpp',
         'tensho/side_selector.cpp',
+        'tensho/sidebar.cpp',
         'tensho/tensho_commands.cpp',
         'tensho/theme.cpp',
         'tensho/ui_mode.cpp',

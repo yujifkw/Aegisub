@@ -64,6 +64,9 @@
 #endif
 #include "tensho/card.h" // Tensho Edition: cartões
 #include "tensho/ui_mode.h"
+#ifdef _WIN32
+#include "tensho/sidebar.h" // Tensho Edition: painel lateral
+#endif
 
 #include <libaegisub/dispatch.h>
 #include <libaegisub/log.h>
@@ -226,7 +229,15 @@ void FrameMain::InitContents() {
 	if (!outer) MainSizer->Add(new wxStaticLine(Panel),0,wxEXPAND,0);
 	MainSizer->Add(TopSizer,0,wxEXPAND | wxLEFT | wxRIGHT | wxTOP,outer);
 	MainSizer->Add(tensho::Wrap(context->subsGrid),1,wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM,outer);
+#ifdef _WIN32
+	// Tensho Edition: painel lateral à direita, em toda a altura (tensho/sidebar.h)
+	auto RootSizer = new wxBoxSizer(wxHORIZONTAL);
+	RootSizer->Add(MainSizer, 1, wxEXPAND);
+	tensho::sidebar::Create(context.get(), Panel, RootSizer);
+	Panel->SetSizer(RootSizer);
+#else
 	Panel->SetSizer(MainSizer);
+#endif
 
 	StartupLog("Perform layout");
 	Layout();

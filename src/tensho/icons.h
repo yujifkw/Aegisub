@@ -4,6 +4,7 @@
 #pragma once
 
 #include <wx/bmpbndl.h>
+#include <wx/colour.h>
 
 #ifdef _WIN32
 namespace tensho::icons {
@@ -13,6 +14,10 @@ namespace tensho::icons {
 /// quem chama então usa o ícone original.
 wxBitmapBundle Bundle(const char *command, int size, bool active = false);
 
+/// Ícone do Tabler pelo id (nome do SVG, ex.: "blur"), `size` px lógicos, traço na cor `color`. Vale em todos os temas
+/// (o painel lateral usa). Devolve um bundle vazio se o id não existe.
+wxBitmapBundle ById(const char *icon, int size, wxColour const& color);
+
 /// Tamanho dos ícones das barras de ferramentas (px lógicos) para a opção `App/Toolbar Icon Size`.
 int ToolbarSize(int option_size);
 
@@ -20,6 +25,7 @@ int ToolbarSize(int option_size);
 #else
 namespace tensho::icons {
 inline wxBitmapBundle Bundle(const char *, int, bool = false) { return {}; }
+inline wxBitmapBundle ById(const char *, int, wxColour const&) { return {}; }
 inline int ToolbarSize(int option_size) { return option_size; }
 }
 #endif
