@@ -205,6 +205,7 @@ elif host_machine.system() == 'windows'
     deps += declare_dependency(dependencies: [webview2_lib], include_directories: webview2_inc)
     deps += [cc.find_library('advapi32', required: true), cc.find_library('version', required: true), cc.find_library('shell32', required: true)]
     aegisub_src += files(
+        'tensho/card.cpp',
         'tensho/icons.cpp',
         'tensho/modern.cpp',
         'tensho/preview_panel.cpp',
@@ -212,6 +213,7 @@ elif host_machine.system() == 'windows'
         'tensho/side_selector.cpp',
         'tensho/tensho_commands.cpp',
         'tensho/theme.cpp',
+        'tensho/ui_mode.cpp',
     )
 
     res_inc = include_directories('bitmaps/windows')

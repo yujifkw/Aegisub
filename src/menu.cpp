@@ -27,6 +27,7 @@
 #include "format.h"
 #include "libresrc/libresrc.h"
 #include "options.h"
+#include "tensho/ui_mode.h" // Tensho: modo Foco/Clássico
 #include "utils.h"
 
 #include <libaegisub/cajun/reader.h>
@@ -361,6 +362,7 @@ void process_menu_item(wxMenu *parent, agi::Context *c, json::Object const& ele,
 #endif
 
 	if (read_entry(ele, "submenu", &submenu) && read_entry(ele, "text", &text)) {
+		if (tensho::mode::HidesSubmenu(submenu)) return; // Tensho: modo Foco
 		wxString tl_text = wxGetTranslation(to_wx(text), wxString(), to_wx(context));
 		parent->AppendSubMenu(build_menu(submenu, c, cm), tl_text);
 #ifdef __WXMAC__
@@ -379,6 +381,7 @@ void process_menu_item(wxMenu *parent, agi::Context *c, json::Object const& ele,
 		return;
 
 	read_entry(ele, "text", &text);
+	if (tensho::mode::HidesMenuCommand(command)) return; // Tensho: modo Foco
 
 	try {
 		int id = cm->AddCommand(cmd::get(command), parent, text, context);
@@ -510,6 +513,19 @@ public:
 }
 
 namespace menu {
+	void RebuildMenuBar(std::string const& name, wxFrame *window, int id_base, agi::Context *c) {
+		// Tensho: refaz a barra de menus (troca Foco/Clássico) sem reiniciar. O Aegisub liga os eventos do menu na
+		// janela, então os da barra velha saem antes de ela ser apagada.
+		auto *old = static_cast<CommandMenuBar *>(window->GetMenuBar());
+		if (old) {
+			window->Unbind(wxEVT_MENU_OPEN, &CommandManager::OnMenuOpen, &old->cm);
+			window->Unbind(wxEVT_MENU, &CommandManager::OnMenuClick, &old->cm);
+			window->SetMenuBar(nullptr);
+		}
+		GetMenuBar(name, window, id_base, c);
+		delete old;
+	}
+
 	void GetMenuBar(std::string const& name, wxFrame *window, int id_base, agi::Context *c) {
 #ifdef __WXMAC__
 		auto bind_events = [&](CommandMenuBar *menu) {

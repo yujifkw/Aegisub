@@ -605,6 +605,7 @@
 	"Tensho" : {
 		"Theme" : "sistema",
 		"Theme Applied" : "",
+		"UI Mode" : "foco",
 		"Grid" : {
 			"Row Padding" : 4
 		},

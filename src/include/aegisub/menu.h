@@ -56,6 +56,9 @@ namespace menu {
 	///     BadMenu if there is a menu with the given name, but it is invalid
 	void GetMenuBar(std::string const& name, wxFrame *window, int id_base, agi::Context *c);
 
+	/// Tensho: refaz a barra de menus já instalada em `window` (troca do modo Foco/Clássico)
+	void RebuildMenuBar(std::string const& name, wxFrame *window, int id_base, agi::Context *c);
+
 	/// @brief Get the menu with the specified name as a wxMenu
 	/// @param name Name of the menu
 	///

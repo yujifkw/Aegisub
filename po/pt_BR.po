@@ -7730,3 +7730,12 @@ msgstr "Alterna entre o vídeo do Aegisub e o preview do YouTube (F5)"
 
 msgid "The player switch only works in the alternating mode (Shift+F5 changes the mode)"
 msgstr "A troca de player só vale no modo alternado (Shift+F5 muda o modo)"
+
+msgid "Interface mode"
+msgstr "Modo da interface"
+
+msgid "Focus (essentials for YouTube subtitles)"
+msgstr "Foco (o essencial para legendar para o YouTube)"
+
+msgid "Classic (everything, like Aegisub)"
+msgstr "Clássico (tudo, como no Aegisub)"

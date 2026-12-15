@@ -36,6 +36,7 @@
 #include <wx/frame.h>
 #include <wx/toolbar.h>
 
+#include "tensho/ui_mode.h" // Tensho: modo Foco/Clássico
 #ifdef _WIN32
 #include "tensho/icons.h" // Tensho: ícones de linha fina, cores do tema
 #include "tensho/theme.h"
@@ -74,12 +75,14 @@ namespace {
 		agi::signal::Connection hotkeys_changed_slot;
 
 #ifdef _WIN32
-		// Tensho: refaz a barra quando o tema muda; guarda o estado ligado dos botões
+		// Tensho: refaz a barra quando o tema ou o modo Foco/Clássico muda; guarda o estado ligado dos botões
 		// para trocar o ícone para a cor de destaque
+		agi::signal::Connection mode_slot;
 		int theme_listener = 0;
 		std::vector<char> tensho_active;
 
 		void TenshoInit() {
+			mode_slot = OPT_SUB("Tensho/UI Mode", [this](agi::OptionValue const&) { RegenerateToolbar(); });
 			theme_listener = tensho::theme::AddListener([this] { RegenerateToolbar(); });
 		}
 #endif
@@ -155,6 +158,8 @@ namespace {
 					LOG_W("toolbar/command/not_found") << "Command '" << command_name << "' not found; skipping";
 					continue;
 				}
+
+				if (tensho::mode::HidesToolbarButton(command_name)) continue; // Tensho: modo Foco
 
 				last_was_sep = false;
 

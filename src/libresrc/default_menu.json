@@ -134,6 +134,7 @@
     "main/view" : [
         { "command" : "app/language" },
         { "command" : "app/options", "special" : "options" },
+        { "command" : "tensho/ui/mode" },
         {},
         { "command" : "app/display/subs" },
         { "command" : "app/display/video_subs" },

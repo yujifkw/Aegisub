@@ -62,6 +62,8 @@
 #ifdef _WIN32
 #include "tensho/preview_panel.h"
 #endif
+#include "tensho/card.h" // Tensho Edition: cartões
+#include "tensho/ui_mode.h"
 
 #include <libaegisub/dispatch.h>
 #include <libaegisub/log.h>
@@ -135,6 +137,10 @@ FrameMain::FrameMain()
 
 	StartupLog("Initialize menu bar");
 	menu::GetMenuBar("main", this, (wxID_HIGHEST + 1) + 10000, context.get());
+	// Tensho Edition: trocar Foco/Clássico refaz o menu na hora
+	BindConnection(OPT_SUB("Tensho/UI Mode", [this](agi::OptionValue const&) {
+		menu::RebuildMenuBar("main", this, (wxID_HIGHEST + 1) + 10000, context.get());
+	}));
 
 	StartupLog("Create status bar");
 	CreateStatusBar(2);
@@ -205,18 +211,21 @@ void FrameMain::InitContents() {
 
 	StartupLog("Arrange main sizers");
 	ToolsSizer = new wxBoxSizer(wxVERTICAL);
-	ToolsSizer->Add(audioBox, 0, wxEXPAND);
-	ToolsSizer->Add(EditBox, 1, wxEXPAND);
+	// Tensho Edition: as quatro áreas principais ficam em cartões (tensho/card.h)
+	tensho::FollowWindowColour(Panel);
+	const int outer = tensho::OuterMargin();
+	ToolsSizer->Add(tensho::Wrap(audioBox), 0, wxEXPAND);
+	ToolsSizer->Add(tensho::Wrap(EditBox), 1, wxEXPAND);
 	TopSizer = new wxBoxSizer(wxHORIZONTAL);
-	TopSizer->Add(videoBox, 0, wxEXPAND, 0);
-	TopSizer->Add(ToolsSizer, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 5);
+	TopSizer->Add(tensho::Wrap(videoBox), 0, wxEXPAND, 0);
+	TopSizer->Add(ToolsSizer, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, outer ? 0 : 5);
 #ifdef _WIN32
 	new tensho::PreviewPanel(context.get(), Panel, TopSizer); // Tensho Edition: painel Preview do YouTube
 #endif
 	MainSizer = new wxBoxSizer(wxVERTICAL);
-	MainSizer->Add(new wxStaticLine(Panel),0,wxEXPAND,0);
-	MainSizer->Add(TopSizer,0,wxEXPAND,0);
-	MainSizer->Add(context->subsGrid,1,wxEXPAND,0);
+	if (!outer) MainSizer->Add(new wxStaticLine(Panel),0,wxEXPAND,0);
+	MainSizer->Add(TopSizer,0,wxEXPAND | wxLEFT | wxRIGHT | wxTOP,outer);
+	MainSizer->Add(tensho::Wrap(context->subsGrid),1,wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM,outer);
 	Panel->SetSizer(MainSizer);
 
 	StartupLog("Perform layout");
@@ -250,8 +259,8 @@ void FrameMain::SetDisplayMode(int video, int audio) {
 
 	context->videoController->Stop();
 
-	TopSizer->Show(videoBox, showVideo, true);
-	ToolsSizer->Show(audioBox, showAudio, true);
+	TopSizer->Show(tensho::CardOf(videoBox), showVideo, true);
+	ToolsSizer->Show(tensho::CardOf(audioBox), showAudio, true);
 
 	MainSizer->Layout();
 	Layout();

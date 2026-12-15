@@ -45,6 +45,7 @@
 
 #ifdef _WIN32
 #include "tensho/theme.h" // Tensho Edition
+#include "tensho/ui_mode.h" // Tensho Edition
 #endif
 
 #include <unordered_set>
@@ -305,6 +306,7 @@ void Interface(wxTreebook *book, Preferences *parent) {
 	// Tensho Edition: o tema decide as cores e o modo escuro (a opção experimental antiga fica escondida)
 	auto appearance = p->PageSizer(_("Appearance"));
 	tensho::theme::AddPreferencesRow(p, appearance);
+	tensho::mode::AddPreferencesRow(p, appearance);
 #elif defined(__WXMSW__) && wxVERSION_NUMBER >= 3300
 	auto dark_mode = p->PageSizer(_("Dark Mode"));
 	p->OptionAdd(dark_mode, _("Enable experimental dark mode (restart required)"), "App/Dark Mode");

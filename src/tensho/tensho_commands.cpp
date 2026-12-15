@@ -4,6 +4,9 @@
 #include "command/command.h"
 
 #include "preview_panel.h"
+#include "ui_mode.h"
+
+#include "options.h"
 
 #include "include/aegisub/context.h"
 
@@ -55,12 +58,27 @@ struct tensho_preview_detach final : public Command {
 		if (auto *p = tensho::PreviewPanel::Get(c)) p->ToggleDetached();
 	}
 };
+
+struct tensho_ui_mode final : public Command {
+	CMD_NAME("tensho/ui/mode")
+	STR_MENU("Modo &Foco")
+	STR_DISP("Modo Foco")
+	STR_HELP("Foco mostra só o essencial para legendar para o YouTube; desligado, a interface é a clássica do Aegisub")
+	CMD_TYPE(COMMAND_TOGGLE)
+
+	bool IsActive(const agi::Context *) override { return tensho::mode::Focus(); }
+
+	void operator()(agi::Context *) override {
+		OPT_SET("Tensho/UI Mode")->SetString(tensho::mode::Focus() ? "classico" : "foco");
+	}
+};
 }
 
 void init_tensho() {
 	reg(std::make_unique<tensho_preview_toggle>());
 	reg(std::make_unique<tensho_preview_mode>());
 	reg(std::make_unique<tensho_preview_detach>());
+	reg(std::make_unique<tensho_ui_mode>());
 }
 
 }
