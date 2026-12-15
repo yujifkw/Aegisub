@@ -603,9 +603,13 @@
 	},
 
 	"Tensho" : {
+		"Theme" : "sistema",
+		"Theme Applied" : "",
 		"Preview" : {
 			"Visible" : false,
 			"Detached" : false,
+			"Mode" : "alternado",
+			"Side" : "aegisub",
 			"Width" : 520,
 			"View" : "desktop",
 			"Viewer" : "off",
@@ -652,7 +656,7 @@
 		},
 		"PlayRes Mismatch" : 0,
 		"Last PlayRes Mismatch Choice" : 0,
-		"Untagged Matrix Warning" : true,
+		"Untagged Matrix Warning" : false,
 		"HDR Video Warning" : true,
 		"No YCbCr Matrix in Script" : 1,
 		"Last No YCbCr Matrix in Script Choice" : 1,

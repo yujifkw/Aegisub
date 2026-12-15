@@ -207,7 +207,9 @@ elif host_machine.system() == 'windows'
     aegisub_src += files(
         'tensho/preview_panel.cpp',
         'tensho/preview_service.cpp',
+        'tensho/side_selector.cpp',
         'tensho/tensho_commands.cpp',
+        'tensho/theme.cpp',
     )
 
     res_inc = include_directories('bitmaps/windows')

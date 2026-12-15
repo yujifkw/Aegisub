@@ -7687,3 +7687,46 @@ msgstr "Áudio vídeo"
 #: ../packages/desktop/aegisub.metainfo.xml.in.in:51
 msgid "Audio timing"
 msgstr "Sincronização de áudio"
+
+# Tensho Edition: etapas 2.3a e 2.3b (player alternado e temas)
+msgid "Appearance"
+msgstr "Aparência"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Follow Windows"
+msgstr "Seguir o Windows"
+
+msgid "The light/dark mode of the native controls only changes when Aegisub restarts. Restart now?"
+msgstr "O modo claro/escuro dos controles nativos só muda quando o Aegisub reinicia. Reiniciar agora?"
+
+msgid "Restart now"
+msgstr "Reiniciar agora"
+
+msgid "Later"
+msgstr "Depois"
+
+msgid "YouTube preview"
+msgstr "Preview do YouTube"
+
+msgid "YouTube preview mode: %s"
+msgstr "Modo do preview do YouTube: %s"
+
+msgid "side by side"
+msgstr "lado a lado"
+
+msgid "floating window"
+msgstr "janela solta"
+
+msgid "alternating"
+msgstr "alternado"
+
+msgid "Open a video to see the preview"
+msgstr "Abra um vídeo para ver o preview"
+
+msgid "Switch between the Aegisub video and the YouTube preview (F5)"
+msgstr "Alterna entre o vídeo do Aegisub e o preview do YouTube (F5)"
+
+msgid "The player switch only works in the alternating mode (Shift+F5 changes the mode)"
+msgstr "A troca de player só vale no modo alternado (Shift+F5 muda o modo)"

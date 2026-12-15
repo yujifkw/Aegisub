@@ -41,6 +41,9 @@
 #include "video_controller.h"
 #include "video_display.h"
 #include "video_slider.h"
+#ifdef _WIN32
+#include "tensho/side_selector.h" // Tensho Edition
+#endif
 
 #include <boost/range/algorithm/binary_search.hpp>
 #include <wx/combobox.h>
@@ -85,6 +88,10 @@ VideoBox::VideoBox(wxWindow *parent, bool isDetached, agi::Context *context)
 
 	auto videoBottomSizer = new wxBoxSizer(wxHORIZONTAL);
 	videoBottomSizer->Add(mainToolbar, wxSizerFlags(0).Center());
+#ifdef _WIN32
+	// Tensho Edition: seletor Aegisub | YouTube (o preview do YouTube ocupa o lugar do vídeo)
+	videoBottomSizer->Add(tensho::CreateSideSelector(this, context, videoDisplay), wxSizerFlags(0).Center().Border(wxLEFT));
+#endif
 	videoBottomSizer->Add(VideoPosition, wxSizerFlags(1).Center().Border(wxLEFT));
 	videoBottomSizer->Add(VideoSubsPos, wxSizerFlags(1).Center().Border(wxLEFT));
 	videoBottomSizer->Add(zoomBox, wxSizerFlags(0).Center().Border(wxLEFT | wxRIGHT));

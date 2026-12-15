@@ -10,6 +10,7 @@
 #include <libaegisub/signal.h>
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -24,22 +25,48 @@ namespace tensho {
 
 class PreviewService;
 
+/// Onde o preview aparece (opção Tensho/Preview/Mode: "alternado", "lado a lado", "solto").
+enum class PreviewMode { Alternate, Side, Float };
+
 class PreviewPanel final : public wxPanel {
 public:
 	/// Cria o painel (escondido) como filho de `parent` e o coloca em `top_sizer`, à direita do vídeo.
 	PreviewPanel(agi::Context *context, wxWindow *parent, wxSizer *top_sizer);
 	~PreviewPanel() override;
 
+	/// Preview ligado. No modo alternado é o mesmo que "o lado YouTube está aparecendo".
 	bool IsPreviewVisible() const { return visible; }
-	bool IsDetached() const { return floating; }
+	bool IsDetached() const { return mode == PreviewMode::Float; }
+	PreviewMode GetMode() const { return mode; }
+	bool IsAlternate() const { return mode == PreviewMode::Alternate; }
+	/// Modo alternado com o lado YouTube na tela.
+	bool IsYoutubeSide() const { return mode == PreviewMode::Alternate && visible; }
 
-	/// Mostra ou esconde o preview (acoplado ou solto, conforme a preferência).
+	/// Mostra ou esconde o preview; no modo alternado troca Aegisub <-> YouTube.
 	void ToggleVisible();
-	/// Solta numa janela própria ou volta para o painel acoplado.
+	/// Solta numa janela própria ou volta para o modo anterior.
 	void ToggleDetached();
+	/// Passa ao próximo modo: alternado -> lado a lado -> solto -> alternado.
+	void CycleMode();
+	void SetMode(PreviewMode m);
+	/// Modo alternado: escolhe o lado (true = YouTube). Fora dele não faz nada.
+	void SetSide(bool youtube);
+	/// Nome do modo para mostrar ao usuário (já traduzido).
+	wxString ModeLabel() const;
 
 	/// Painel do contexto, ou nullptr.
 	static PreviewPanel *Get(agi::Context *context);
+
+	/// O VideoBox (e o VideoDisplay dentro dele) avisa que existe: o seletor Aegisub | YouTube chama isto.
+	/// `refresh` é chamado quando o estado do preview muda (para o seletor se redesenhar).
+	static void RegisterBox(agi::Context *context, wxWindow *box, wxWindow *display, std::function<void()> refresh);
+	static void UnregisterBox(agi::Context *context, wxWindow *box);
+	/// A caixa de vídeo precisa ficar visível mesmo sem vídeo (YouTube no lugar do vídeo)?
+	static bool WantsVideoBox(agi::Context *context);
+	/// O VideoDisplay mudou de tamanho ou de lugar (zoom, layout): o host do modo alternado copia o novo retângulo.
+	static void DisplayLayoutChanged(agi::Context *context);
+	/// Uma ferramenta visual foi ativada: no modo alternado volta sozinho para o Aegisub.
+	static void VisualToolActivated(agi::Context *context);
 
 private:
 	struct Web;       // WebView2 (definido no .cpp)
@@ -52,12 +79,15 @@ private:
 	wxSizer *top_sizer;
 	wxDialog *float_dialog = nullptr;
 	wxWindow *sash = nullptr;
-	wxWindow *host = nullptr;   ///< janela que hospeda o WebView2
+	wxWindow *host = nullptr;   ///< janela que hospeda o WebView2 (filha do painel, ou do VideoBox no modo alternado)
+	wxWindow *host_display = nullptr;   ///< VideoDisplay que o host cobre no modo alternado
 	std::unique_ptr<Web> web;
 	std::unique_ptr<PreviewService> service;
 
 	bool visible = false;   ///< preview ligado
-	bool floating = false;  ///< solto numa janela própria
+	PreviewMode mode = PreviewMode::Alternate;
+	PreviewMode prev_docked = PreviewMode::Alternate;   ///< modo para onde voltar ao fechar a janela solta
+	int theme_listener = 0;
 	int width = 520;        ///< largura acoplada
 	int drag_x = 0;         ///< arraste da divisória
 	bool dragging = false;
@@ -80,6 +110,7 @@ private:
 	wxTimer commit_timer;   ///< debounce de 300 ms após AnnounceCommit
 	wxTimer time_timer;     ///< envio atrasado do tempo (limite de ~60 mensagens/s)
 	wxTimer poll_timer;     ///< detecta play/stop (o Aegisub não avisa)
+	wxTimer cmd_timer;      ///< só nos testes de fumaça: lê comandos de um arquivo (TENSHO_PREVIEW_CMDFILE)
 
 	std::vector<agi::signal::Connection> connections;
 	std::unique_ptr<SelfTest> selftest;
@@ -87,6 +118,18 @@ private:
 	void ApplyLayout();
 	void Dock();
 	void Float();
+	void AttachToBox();
+	void ReleaseHost();
+	void Unplace();
+	void Place();
+	void FollowDisplay();
+	void OnDisplayGeometry(wxEvent &e);
+	void OnBoxChanged();
+	void RefreshSelectors();
+	void UpdateVideoBoxVisibility();
+	void ApplyTheme();
+	void PushMode();
+	void FocusGrid();
 	void SetVisible(bool v);
 	void EnsureWeb();
 	void Persist();
@@ -107,6 +150,8 @@ private:
 	void OnVideoError();
 	void StartSelfTest();
 	void StepSelfTest();
+	std::string Snapshot();
+	void PollCmdFile();
 	std::string SerializeAss() const;
 };
 

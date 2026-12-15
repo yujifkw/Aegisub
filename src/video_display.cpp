@@ -33,6 +33,9 @@
 ///
 
 #include "video_display.h"
+#ifdef _WIN32
+#include "tensho/preview_panel.h" // Tensho Edition
+#endif
 
 #include "libaegisub/log.h"
 
@@ -417,6 +420,10 @@ void VideoDisplay::FitClientSizeToVideo() {
 
 	UpdateViewportSize(true, newViewportSize); // must be called after setting the client size
 	PositionVideo();
+#ifdef _WIN32
+	// Tensho Edition: o evento de tamanho fica bloqueado acima (wxEventBlocker); o preview do YouTube, que cobre o display, copia o novo tamanho
+	tensho::PreviewPanel::DisplayLayoutChanged(con);
+#endif
 }
 
 void VideoDisplay::OnSizeEvent(wxSizeEvent &) {

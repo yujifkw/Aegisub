@@ -26,12 +26,24 @@
 #include "../visual_tool_perspective.h"
 #include "../visual_tool_rotatexy.h"
 #include "../visual_tool_rotatez.h"
+#ifdef _WIN32
+#include "../tensho/preview_panel.h" // Tensho Edition
+#endif
 #include "../visual_tool_scale.h"
 #include "../visual_tool_vector_clip.h"
 
 
 namespace {
 	using cmd::Command;
+
+	/// Tensho Edition: ferramentas visuais só funcionam sobre o vídeo do Aegisub; com o preview do YouTube no lugar do vídeo volta para ele.
+	void tensho_visual_tool_activated(agi::Context *c) {
+#ifdef _WIN32
+		tensho::PreviewPanel::VisualToolActivated(c);
+#else
+		(void)c;
+#endif
+	}
 
 	template<class T>
 	struct visual_tool_command : public Command {
@@ -46,6 +58,7 @@ namespace {
 		}
 
 		void operator()(agi::Context *c) override {
+			if constexpr (!std::is_same_v<T, VisualToolCross>) tensho_visual_tool_activated(c);   // Tensho: a ferramenta padrão (cross) é ativada sozinha na abertura do vídeo, não conta
 			c->videoDisplay->SetTool(std::make_unique<T>(c->videoDisplay, c));
 		}
 	};
@@ -63,6 +76,7 @@ namespace {
 		}
 
 		void operator()(agi::Context *c) override {
+			tensho_visual_tool_activated(c);
 			c->videoDisplay->SetTool(std::make_unique<VisualToolVectorClip>(c->videoDisplay, c));
 			c->videoDisplay->SetSubTool(M);
 		}
@@ -89,8 +103,10 @@ namespace {
 		}
 
 		void operator()(agi::Context *c) override {
-			if (!c->videoDisplay->ToolIsType(typeid(VisualToolPerspective)))
+			if (!c->videoDisplay->ToolIsType(typeid(VisualToolPerspective))) {
+				tensho_visual_tool_activated(c);
 				c->videoDisplay->SetTool(std::make_unique<VisualToolPerspective>(c->videoDisplay, c));
+			}
 			c->videoDisplay->SetSubTool(UpdateSubTool(c->videoDisplay->GetSubTool()));
 		}
 	};

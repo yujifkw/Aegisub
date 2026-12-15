@@ -14,7 +14,7 @@ struct tensho_preview_toggle final : public Command {
 	CMD_NAME("tensho/preview/toggle")
 	STR_MENU("Preview do &YouTube")
 	STR_DISP("Preview do YouTube")
-	STR_HELP("Mostra ou esconde o painel com o preview das legendas como no YouTube")
+	STR_HELP("Alterna entre o vídeo do Aegisub e o preview das legendas como no YouTube (nos outros modos, mostra ou esconde o preview)")
 	CMD_TYPE(COMMAND_TOGGLE)
 
 	bool IsActive(const agi::Context *c) override {
@@ -24,6 +24,18 @@ struct tensho_preview_toggle final : public Command {
 
 	void operator()(agi::Context *c) override {
 		if (auto *p = tensho::PreviewPanel::Get(c)) p->ToggleVisible();
+	}
+};
+
+struct tensho_preview_mode final : public Command {
+	CMD_NAME("tensho/preview/mode")
+	STR_MENU("&Modo do preview do YouTube")
+	STR_DISP("Modo do preview do YouTube")
+	STR_HELP("Troca onde o preview do YouTube aparece: alternado com o vídeo, lado a lado ou numa janela solta")
+	CMD_TYPE(COMMAND_NORMAL)
+
+	void operator()(agi::Context *c) override {
+		if (auto *p = tensho::PreviewPanel::Get(c)) p->CycleMode();
 	}
 };
 
@@ -47,6 +59,7 @@ struct tensho_preview_detach final : public Command {
 
 void init_tensho() {
 	reg(std::make_unique<tensho_preview_toggle>());
+	reg(std::make_unique<tensho_preview_mode>());
 	reg(std::make_unique<tensho_preview_detach>());
 }
 

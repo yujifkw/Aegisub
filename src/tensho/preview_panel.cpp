@@ -6,6 +6,7 @@
 
 #include "json_lite.h"
 #include "preview_service.h"
+#include "theme.h"
 
 #include "ass_dialogue.h"
 #include "ass_entry.h"
@@ -13,13 +14,16 @@
 #include "ass_info.h"
 #include "ass_style.h"
 #include "async_video_provider.h"
+#include "base_grid.h"
 #include "command/command.h"
+#include "frame_main.h"
 #include "include/aegisub/context.h"
 #include "options.h"
 #include "persist_location.h"
 #include "project.h"
 #include "selection_controller.h"
 #include "video_controller.h"
+#include "video_display.h"
 
 #include <libaegisub/log.h>
 #include <libaegisub/path.h>
@@ -27,6 +31,7 @@
 #include <wx/app.h>
 #include <wx/dcclient.h>
 #include <wx/dialog.h>
+#include <wx/intl.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
 
@@ -40,6 +45,7 @@
 #include <WebView2.h>
 #include <WebView2EnvironmentOptions.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -63,6 +69,46 @@ constexpr char kHost[] = "tensho.preview";
 std::map<agi::Context *, PreviewPanel *> &registry() {
 	static std::map<agi::Context *, PreviewPanel *> r;
 	return r;
+}
+
+/// Um VideoBox (o da janela principal e, se houver, o do vídeo destacado) com o seu VideoDisplay.
+struct Slot {
+	wxWindow *box;
+	wxWindow *display;
+	std::function<void()> refresh;
+	bool tracked = false;   ///< já ouvindo os eventos de tamanho/posição do display
+};
+
+std::map<agi::Context *, std::vector<Slot>> &slots() {
+	static std::map<agi::Context *, std::vector<Slot>> s;
+	return s;
+}
+
+/// A caixa do display que está valendo agora (context->videoDisplay), ou a última registrada.
+Slot *CurrentSlot(agi::Context *c) {
+	auto it = slots().find(c);
+	if (it == slots().end() || it->second.empty()) return nullptr;
+	for (auto &s : it->second) if (s.display == static_cast<wxWindow *>(c->videoDisplay)) return &s;
+	return &it->second.back();
+}
+
+const char *ModeName(PreviewMode m) {
+	switch (m) {
+	case PreviewMode::Side: return "lado a lado";
+	case PreviewMode::Float: return "solto";
+	default: return "alternado";
+	}
+}
+
+PreviewMode ParseMode(std::string const& s) {
+	if (s == "lado a lado") return PreviewMode::Side;
+	if (s == "solto") return PreviewMode::Float;
+	return PreviewMode::Alternate;
+}
+
+COREWEBVIEW2_COLOR WebColor() {
+	wxColour w = theme::Ui().window;
+	return COREWEBVIEW2_COLOR{255, w.Red(), w.Green(), w.Blue()};
 }
 
 std::wstring Widen(std::string const& s) {
@@ -181,6 +227,11 @@ struct PreviewPanel::Web {
 		if (controller) controller->put_IsVisible(v ? TRUE : FALSE);
 	}
 
+	void ApplyBackground() {
+		ComPtr<ICoreWebView2Controller2> c2;
+		if (controller && SUCCEEDED(controller.As(&c2))) c2->put_DefaultBackgroundColor(WebColor());
+	}
+
 	void Fail(const char *what, HRESULT hr) {
 		char b[200];
 		snprintf(b, sizeof(b), "%s (0x%08lX)", what, static_cast<unsigned long>(hr));
@@ -225,10 +276,7 @@ struct PreviewPanel::Web {
 		controller->get_CoreWebView2(&view);
 		controller->put_IsVisible(visible ? TRUE : FALSE);
 		ComPtr<ICoreWebView2Controller2> c2;
-		if (SUCCEEDED(controller.As(&c2))) {
-			COREWEBVIEW2_COLOR bg{255, 15, 15, 15};
-			c2->put_DefaultBackgroundColor(bg);
-		}
+		if (SUCCEEDED(controller.As(&c2))) c2->put_DefaultBackgroundColor(WebColor());
 		UpdateBounds();
 
 		ComPtr<ICoreWebView2Settings> st;
@@ -311,6 +359,7 @@ struct PreviewPanel::SelfTest {
 	double last_shown = -1, last_host = -1;
 	double expected_t = 0;
 	int seek_frame = 0, samples = 0, layout_step = 0;
+	int muted = -1;   // -1 = a página ainda não disse; 0/1 = <video>.muted
 	std::string last_render;
 	explicit SelfTest(wxEvtHandler *owner) : timer(owner, kSelfTestTimerId) {}
 	void Next(Step s) { step = s; step_started = Clock::now(); }
@@ -329,26 +378,27 @@ PreviewPanel::PreviewPanel(agi::Context *context, wxWindow *parent, wxSizer *top
 , commit_timer(this)
 , time_timer(this)
 , poll_timer(this)
+, cmd_timer(this)
 {
 	registry()[context] = this;
 	SetBackgroundStyle(wxBG_STYLE_PAINT);
-	SetBackgroundColour(wxColour(15, 15, 15));
-	Bind(wxEVT_PAINT, [this](wxPaintEvent &) { wxPaintDC dc(this); dc.SetBackground(wxBrush(wxColour(15, 15, 15))); dc.Clear(); });
+	SetBackgroundColour(theme::Ui().window);
+	Bind(wxEVT_PAINT, [this](wxPaintEvent &) { wxPaintDC dc(this); dc.SetBackground(wxBrush(theme::Ui().window)); dc.Clear(); });
 	Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) {});
 
 	width = std::max(kMinWidth, static_cast<int>(OPT_GET("Tensho/Preview/Width")->GetInt()));
 	SetMinSize(wxSize(width, 300));
 
 	sash = new wxWindow(this, wxID_ANY, wxDefaultPosition, wxSize(kSashWidth, -1));
-	sash->SetBackgroundColour(wxColour(60, 60, 60));
+	sash->SetBackgroundColour(theme::Ui().border_solid);
 	sash->SetCursor(wxCursor(wxCURSOR_SIZEWE));
 	host = new wxWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxCLIP_CHILDREN | wxWANTS_CHARS);
 	host->SetBackgroundStyle(wxBG_STYLE_PAINT);
-	host->SetBackgroundColour(wxColour(15, 15, 15));
-	host->Bind(wxEVT_PAINT, [this](wxPaintEvent &) { wxPaintDC dc(host); dc.SetBackground(wxBrush(wxColour(15, 15, 15))); dc.Clear(); });
+	host->SetBackgroundColour(theme::Ui().window);
+	host->Bind(wxEVT_PAINT, [this](wxPaintEvent &) { wxPaintDC dc(host); dc.SetBackground(wxBrush(theme::Ui().window)); dc.Clear(); });
 	host->Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) {});
 	host->Bind(wxEVT_SET_FOCUS, [this](wxFocusEvent &e) {
-		if (web && web->controller) web->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+		if (web && web->controller && mode != PreviewMode::Alternate) web->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
 		e.Skip();
 	});
 	host->Bind(wxEVT_SIZE, [this](wxSizeEvent &e) { if (web) web->UpdateBounds(); e.Skip(); });
@@ -384,36 +434,47 @@ PreviewPanel::PreviewPanel(agi::Context *context, wxWindow *parent, wxSizer *top
 		if (context->videoController->IsPlaying() != last_playing) SendTime(true);   // play/stop não gera sinal próprio
 	}, poll_timer.GetId());
 	Bind(wxEVT_TIMER, [this](wxTimerEvent &) { StepSelfTest(); }, kSelfTestTimerId);
+	Bind(wxEVT_TIMER, [this](wxTimerEvent &) { PollCmdFile(); }, cmd_timer.GetId());
+	if (!EnvVar("TENSHO_PREVIEW_CMDFILE").empty()) cmd_timer.Start(250);   // só nos testes de fumaça
 
 	connections.push_back(context->ass->AddCommitListener(&PreviewPanel::OnCommit, this));
 	connections.push_back(context->videoController->AddSeekListener([this](int) { if (visible) SendTime(false); }));
 	connections.push_back(context->project->AddVideoProviderListener(&PreviewPanel::OnVideoProvider, this));
 	// o fps/timecodes so ficam prontos depois do aviso do provider
 	connections.push_back(context->project->AddTimecodesListener([this](agi::vfr::Framerate const&) { if (visible) { PushFps(); SendTime(true); } }));
+	theme_listener = theme::AddListener([this] { ApplyTheme(); });
 
-	floating = OPT_GET("Tensho/Preview/Detached")->GetBool();
+	mode = ParseMode(OPT_GET("Tensho/Preview/Mode")->GetString());
+	if (mode == PreviewMode::Float) prev_docked = PreviewMode::Alternate; else prev_docked = mode;
 	top_sizer->Insert(1, this, 0, wxEXPAND);
 	top_sizer->Show(this, false);
 	Hide();
 
-	if (OPT_GET("Tensho/Preview/Visible")->GetBool())
+	bool want = mode == PreviewMode::Alternate ? OPT_GET("Tensho/Preview/Side")->GetString() == "youtube" : OPT_GET("Tensho/Preview/Visible")->GetBool();
+	if (want)
 		wxTheApp->CallAfter([this] { SetVisible(true); });   // depois de a janela principal estar de pé
 }
 
 PreviewPanel::~PreviewPanel() {
 	registry().erase(context);
+	theme::RemoveListener(theme_listener);
 	connections.clear();
 	commit_timer.Stop();
 	time_timer.Stop();
 	poll_timer.Stop();
+	cmd_timer.Stop();
 	selftest.reset();
 	web.reset();       // fecha o WebView2 antes do serviço e da janela
 	service.reset();
+	// no modo alternado o host mora num VideoBox e seus handlers apontam para este painel: sai junto
+	if (host && host->GetParent() != this) { host->Hide(); host->Destroy(); }
 }
 
 void PreviewPanel::Persist() {
-	OPT_SET("Tensho/Preview/Visible")->SetBool(visible);
-	OPT_SET("Tensho/Preview/Detached")->SetBool(floating);
+	OPT_SET("Tensho/Preview/Mode")->SetString(ModeName(mode));
+	if (mode == PreviewMode::Alternate) OPT_SET("Tensho/Preview/Side")->SetString(visible ? "youtube" : "aegisub");
+	else OPT_SET("Tensho/Preview/Visible")->SetBool(visible);
+	OPT_SET("Tensho/Preview/Detached")->SetBool(mode == PreviewMode::Float);
 	OPT_SET("Tensho/Preview/Width")->SetInt(width);
 }
 
@@ -428,13 +489,59 @@ void PreviewPanel::Diag(std::string const& text) {
 	out << ts << text << "\n";
 }
 
+// ---- registro dos VideoBox ----
+void PreviewPanel::RegisterBox(agi::Context *context, wxWindow *box, wxWindow *display, std::function<void()> refresh) {
+	slots()[context].push_back({box, display, std::move(refresh), false});
+	if (auto *p = Get(context)) p->OnBoxChanged();
+}
+
+void PreviewPanel::UnregisterBox(agi::Context *context, wxWindow *box) {
+	auto it = slots().find(context);
+	if (it == slots().end()) return;
+	auto &v = it->second;
+	v.erase(std::remove_if(v.begin(), v.end(), [box](Slot const& s) { return s.box == box; }), v.end());
+	if (auto *p = Get(context)) {
+		// o host estava nesta caixa: volta para o painel (senão morreria junto) e vai para a caixa que sobrou
+		if (p->host && p->host->GetParent() == box) p->ReleaseHost();
+		p->OnBoxChanged();
+	}
+	if (v.empty()) slots().erase(it);
+}
+
+bool PreviewPanel::WantsVideoBox(agi::Context *context) {
+	auto *p = Get(context);
+	return p && p->mode == PreviewMode::Alternate && p->visible;
+}
+
+void PreviewPanel::VisualToolActivated(agi::Context *context) {
+	auto *p = Get(context);
+	if (p && p->IsYoutubeSide()) p->SetSide(false);   // ferramentas visuais só funcionam sobre o vídeo do Aegisub
+}
+
+void PreviewPanel::DisplayLayoutChanged(agi::Context *context) {
+	auto *p = Get(context);
+	if (p && p->mode == PreviewMode::Alternate && p->visible) p->FollowDisplay();
+}
+
+/// Uma caixa apareceu ou sumiu: no modo alternado o host vai para a caixa que vale agora.
+void PreviewPanel::OnBoxChanged() {
+	if (mode == PreviewMode::Alternate && visible && web) AttachToBox();
+	RefreshSelectors();
+}
+
+void PreviewPanel::RefreshSelectors() {
+	auto it = slots().find(context);
+	if (it == slots().end()) return;
+	for (auto &s : it->second) if (s.refresh) s.refresh();
+}
+
 // ---- visibilidade, layout, solto/acoplado ----
 void PreviewPanel::SetVisible(bool v) {
 	visible = v;
 	if (v) {
 		if (!service) service = std::make_unique<PreviewService>([] { return CompanionExe(); });
+		Place();
 		EnsureWeb();
-		if (floating) Float(); else Dock();
 		poll_timer.Start(100);
 		if (dirty || !have_ytt) { commit_stamp = Clock::now(); RequestConvert(); }
 		SendTime(true);
@@ -443,20 +550,37 @@ void PreviewPanel::SetVisible(bool v) {
 	else {
 		poll_timer.Stop();
 		commit_timer.Stop();
-		if (float_dialog) {
-			wxDialog *d = float_dialog;
-			float_dialog = nullptr;
-			d->GetSizer()->Detach(this);
-			Reparent(main_parent);
-			top_sizer->Insert(1, this, 0, wxEXPAND);
-			d->Destroy();
-		}
-		top_sizer->Show(this, false);
-		Hide();
-		if (web) web->SetVisible(false);
-		main_parent->Layout();
+		Unplace();
 	}
+	UpdateVideoBoxVisibility();
+	if (mode == PreviewMode::Alternate) FocusGrid();   // o foco nunca fica preso na página
 	Persist();
+	RefreshSelectors();
+}
+
+void PreviewPanel::Place() {
+	switch (mode) {
+	case PreviewMode::Alternate: AttachToBox(); break;
+	case PreviewMode::Side: Dock(); break;
+	case PreviewMode::Float: Float(); break;
+	}
+}
+
+/// Tira o preview do lugar onde está (sem desligar o WebView2).
+void PreviewPanel::Unplace() {
+	if (float_dialog) {
+		wxDialog *d = float_dialog;
+		float_dialog = nullptr;
+		d->GetSizer()->Detach(this);
+		Reparent(main_parent);
+		top_sizer->Insert(1, this, 0, wxEXPAND);
+		d->Destroy();
+	}
+	ReleaseHost();
+	top_sizer->Show(this, false);
+	Hide();
+	if (web) web->SetVisible(false);
+	main_parent->Layout();
 }
 
 void PreviewPanel::Dock() {
@@ -468,10 +592,12 @@ void PreviewPanel::Dock() {
 		top_sizer->Insert(1, this, 0, wxEXPAND);
 		d->Destroy();
 	}
+	ReleaseHost();
 	sash->Show();
 	SetMinSize(wxSize(width, 300));
 	top_sizer->Show(this, true);
 	Show();
+	host->Show();
 	main_parent->Layout();
 	ApplyLayout();
 	if (web) web->SetVisible(true);
@@ -479,8 +605,9 @@ void PreviewPanel::Dock() {
 
 void PreviewPanel::Float() {
 	if (float_dialog) return;
+	ReleaseHost();
 	top_sizer->Detach(this);
-	auto *dlg = new wxDialog(context->parent, wxID_ANY, "Preview do YouTube", wxDefaultPosition, wxSize(720, 520),
+	auto *dlg = new wxDialog(context->parent, wxID_ANY, _("YouTube preview"), wxDefaultPosition, wxSize(720, 520),
 	                         wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER | wxMAXIMIZE_BOX | wxMINIMIZE_BOX | wxWANTS_CHARS);
 	float_dialog = dlg;
 	Reparent(dlg);
@@ -492,13 +619,12 @@ void PreviewPanel::Float() {
 	// o PersistLocation guarda posição e tamanho da janela solta
 	auto persist = std::make_shared<PersistLocation>(dlg, "Tensho/Preview/Float", true);
 	dlg->Bind(wxEVT_CLOSE_WINDOW, [this, persist](wxCloseEvent &) {
-		// fechar a janela solta devolve o preview ao painel (como o vídeo destacado do Aegisub)
-		floating = false;
-		Dock();
-		Persist();
+		// fechar a janela solta devolve o preview ao modo de antes (como o vídeo destacado do Aegisub)
+		SetMode(prev_docked);
 	});
 	top_sizer->Show(this, false);
 	Show();
+	host->Show();
 	dlg->Show();
 	dlg->Layout();
 	ApplyLayout();
@@ -506,7 +632,72 @@ void PreviewPanel::Float() {
 	if (web) web->SetVisible(true);
 }
 
+/// Modo alternado: o host passa a cobrir o VideoDisplay dentro do VideoBox.
+void PreviewPanel::AttachToBox() {
+	Slot *slot = CurrentSlot(context);
+	if (!slot) return;   // sem VideoBox ainda: o RegisterBox chama de novo
+	if (float_dialog) Unplace();
+	if (IsShown()) { top_sizer->Show(this, false); Hide(); main_parent->Layout(); }
+	if (host->GetParent() != slot->box) host->Reparent(slot->box);
+	host_display = slot->display;
+	if (!slot->tracked) {
+		// o display muda de tamanho com o zoom e de lugar com o layout; o host copia os dois (o handler dele não passa o evento
+		// adiante, mas os que ligamos depois rodam antes)
+		slot->display->Bind(wxEVT_SIZE, &PreviewPanel::OnDisplayGeometry, this);
+		slot->display->Bind(wxEVT_MOVE, &PreviewPanel::OnDisplayGeometry, this);
+		slot->tracked = true;
+	}
+	UpdateVideoBoxVisibility();
+	FollowDisplay();
+	host->Show();
+	host->Raise();
+	if (web) web->SetVisible(true);
+}
+
+/// Tira o host do VideoBox e o devolve ao painel (escondido).
+void PreviewPanel::ReleaseHost() {
+	host_display = nullptr;
+	if (host->GetParent() != this) {
+		host->Hide();
+		host->Reparent(this);
+	}
+}
+
+void PreviewPanel::OnDisplayGeometry(wxEvent &e) {
+	e.Skip();
+	if (host_display && e.GetEventObject() == host_display) FollowDisplay();
+}
+
+void PreviewPanel::FollowDisplay() {
+	if (!host_display || host->GetParent() == this) return;
+	wxRect r = host_display->GetRect();
+	if (host->GetRect() != r) host->SetSize(r);
+	if (web) web->UpdateBounds();
+}
+
+/// Sem vídeo e com o YouTube na tela, a caixa de vídeo continua à mostra (com um tamanho padrão).
+void PreviewPanel::UpdateVideoBoxVisibility() {
+	if (context->project->VideoProvider()) return;
+	if (visible && mode == PreviewMode::Alternate && host_display) {
+		wxSize cs = host_display->GetClientSize();
+		if (cs.x < 200 || cs.y < 100) {
+			wxSize def = host_display->FromDIP(wxSize(640, 360));
+			host_display->SetMinClientSize(def);
+			host_display->SetMaxClientSize(def);
+			if (wxWindow *p = host_display->GetParent()) p->Layout();
+		}
+	}
+	if (auto *f = dynamic_cast<FrameMain *>(context->parent)) f->SetDisplayMode(0, -1);
+}
+
+void PreviewPanel::FocusGrid() {
+	wxTheApp->CallAfter([this] {
+		if (registry().count(context) && registry()[context] == this && context->subsGrid) context->subsGrid->SetFocus();
+	});
+}
+
 void PreviewPanel::ApplyLayout() {
+	if (host->GetParent() != this) return;   // no modo alternado quem manda no host é o display
 	wxSize sz = GetClientSize();
 	int sw = sash->IsShown() ? kSashWidth : 0;
 	if (sash->IsShown()) sash->SetSize(0, 0, kSashWidth, sz.y);
@@ -523,15 +714,69 @@ void PreviewPanel::ToggleVisible() {
 	SetVisible(!visible);
 }
 
+void PreviewPanel::SetSide(bool youtube) {
+	if (mode != PreviewMode::Alternate || youtube == visible) return;
+	SetVisible(youtube);
+}
+
 void PreviewPanel::ToggleDetached() {
-	if (!visible) {
-		floating = true;
-		SetVisible(true);
-		return;
+	if (mode == PreviewMode::Float) { SetMode(prev_docked); return; }
+	prev_docked = mode;
+	SetMode(PreviewMode::Float);
+	if (!visible) SetVisible(true);
+}
+
+void PreviewPanel::CycleMode() {
+	switch (mode) {
+	case PreviewMode::Alternate: SetMode(PreviewMode::Side); break;
+	case PreviewMode::Side: SetMode(PreviewMode::Float); break;
+	default: SetMode(PreviewMode::Alternate); break;
 	}
-	floating = !floating;
-	if (floating) Float(); else Dock();
+	if (auto *f = dynamic_cast<FrameMain *>(context->parent))
+		f->StatusTimeout(wxString::Format(_("YouTube preview mode: %s"), ModeLabel()), 4000);
+}
+
+wxString PreviewPanel::ModeLabel() const {
+	switch (mode) {
+	case PreviewMode::Side: return _("side by side");
+	case PreviewMode::Float: return _("floating window");
+	default: return _("alternating");
+	}
+}
+
+void PreviewPanel::SetMode(PreviewMode m) {
+	if (m == mode) return;
+	if (m == PreviewMode::Float) prev_docked = mode;   // para onde voltar ao fechar a janela solta
+	bool was_visible = visible;
+	if (was_visible) Unplace();
+	mode = m;
+	if (was_visible) {
+		Place();
+		poll_timer.Start(100);
+	}
+	PushMode();
+	UpdateVideoBoxVisibility();
+	if (mode == PreviewMode::Alternate && was_visible) FocusGrid();
 	Persist();
+	RefreshSelectors();
+}
+
+void PreviewPanel::ApplyTheme() {
+	theme::Palette const& p = theme::Ui();
+	SetBackgroundColour(p.window);
+	host->SetBackgroundColour(p.window);
+	sash->SetBackgroundColour(p.border_solid);
+	if (web) web->ApplyBackground();
+	if (page_ready) Post("{\"type\":\"theme\",\"ui\":" + theme::UiJson() + "}");
+	Refresh();
+	host->Refresh();
+	RefreshSelectors();
+}
+
+void PreviewPanel::PushMode() {
+	wxString empty = _("Open a video to see the preview");
+	Post(std::string("{\"type\":\"mode\",\"host\":true,\"embedded\":") + (mode == PreviewMode::Alternate ? "true" : "false") +
+	     ",\"emptyText\":" + json::quote(empty.utf8_string()) + ",\"diag\":" + (DiagFile().empty() ? "false" : "true") + "}");
 }
 
 void PreviewPanel::EnsureWeb() {
@@ -543,9 +788,6 @@ void PreviewPanel::EnsureWeb() {
 		Diag("ERRO WebView2: " + m);
 		wxMessageBox(wxString::FromUTF8(m), "Preview do YouTube", wxOK | wxICON_ERROR);
 	};
-	Show();   // o HWND do host precisa existir e ter tamanho
-	main_parent->Layout();
-	ApplyLayout();
 	web->Create(host);
 }
 
@@ -584,7 +826,8 @@ void PreviewPanel::PushVideo() {
 }
 
 void PreviewPanel::PushState() {
-	Post(std::string("{\"type\":\"mode\",\"host\":true,\"diag\":") + (DiagFile().empty() ? "false" : "true") + "}");
+	PushMode();
+	Post("{\"type\":\"theme\",\"ui\":" + theme::UiJson() + "}");
 	Post("{\"type\":\"settings\",\"view\":" + json::quote(OPT_GET("Tensho/Preview/View")->GetString()) +
 	     ",\"viewer\":" + json::quote(OPT_GET("Tensho/Preview/Viewer")->GetString()) +
 	     ",\"controls\":" + (OPT_GET("Tensho/Preview/Controls")->GetBool() ? "true" : "false") + "}");
@@ -684,7 +927,7 @@ void PreviewPanel::RequestConvert() {
 		Diag(b);
 		Post("{\"type\":\"error\",\"text\":\"\"}");
 		Post("{\"type\":\"ytt\",\"text\":" + json::quote(r.ytt) + ",\"ms\":" + Num(r.service_ms) + ",\"warnings\":[]}");
-		++ytt_posts;
+		if (page_ready) ++ytt_posts;   // só conta o que a página recebeu (o rev dela conta o mesmo)
 		// teste de fumaca: so conta como "edicao chegou" a conversao que ja traz o marcador da edicao
 		if (selftest && selftest->step == SelfTest::WaitEditAck && selftest->edit_post_no == 0 && r.ytt.find("ZQX") != std::string::npos)
 			selftest->edit_post_no = ytt_posts;
@@ -749,6 +992,7 @@ void PreviewPanel::OnPageMessage(std::string const& text) {
 	}
 	else if (type == "cmd") OnCommand(str("action"), num("t"), static_cast<int>(num("dir")));
 	else if (type == "videoError") OnVideoError();
+	else if (type == "focusBack") { if (mode == PreviewMode::Alternate) FocusGrid(); }
 	else if (type == "diag") {
 		std::string what = str("what");
 		if (what == "ytt") {
@@ -759,7 +1003,10 @@ void PreviewPanel::OnPageMessage(std::string const& text) {
 			if (selftest) selftest->ytt_rev_seen = static_cast<int>(num("rev"));
 		}
 		else if (what == "time") {
-			if (selftest) { ++selftest->time_msgs; selftest->last_shown = num("shown"); selftest->last_host = num("host"); }
+			if (selftest) {
+				++selftest->time_msgs; selftest->last_shown = num("shown"); selftest->last_host = num("host");
+				if (auto it = o.find("muted"); it != o.end() && it->second.kind == json::Value::Bool) selftest->muted = it->second.boolean ? 1 : 0;
+			}
 		}
 		else if (what == "render") {
 			if (selftest) selftest->last_render = str("text");
@@ -772,6 +1019,47 @@ void PreviewPanel::StartSelfTest() {
 	selftest = std::make_unique<SelfTest>(this);
 	selftest->timer.Start(200);
 	Diag("SELFTEST iniciado");
+}
+
+/// Testes de fumaça: o script de teste escreve comandos no arquivo de TENSHO_PREVIEW_CMDFILE (um por linha) e o painel os executa.
+/// Inerte sem a variável de ambiente. Comandos: "cmd <nome>", "zoom <n>", "seek <frame>", "theme <id>", "showvideo", "snapshot".
+void PreviewPanel::PollCmdFile() {
+	std::filesystem::path path(Widen(EnvVar("TENSHO_PREVIEW_CMDFILE")));
+	std::vector<std::string> lines;
+	{
+		std::ifstream in(path);
+		if (!in) return;
+		for (std::string l; std::getline(in, l);) lines.push_back(l);
+	}
+	std::error_code ec;
+	std::filesystem::remove(path, ec);
+	for (auto &l : lines) {
+		while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
+		if (l.empty()) continue;
+		Diag("CMD " + l);
+		auto *vc = context->videoController.get();
+		if (l.rfind("cmd ", 0) == 0) cmd::call(l.substr(4), context);
+		else if (l.rfind("zoom ", 0) == 0) context->videoDisplay->SetWindowZoom(atof(l.c_str() + 5));
+		else if (l.rfind("seek ", 0) == 0) vc->JumpToFrame(atoi(l.c_str() + 5));
+		else if (l.rfind("theme ", 0) == 0) { OPT_SET("Tensho/Theme")->SetString(l.substr(6)); theme::ApplyCurrent(); }
+		else if (l == "showvideo") { if (auto *f = dynamic_cast<FrameMain *>(context->parent)) f->SetDisplayMode(1, -1); }
+		else if (l == "snapshot") Diag("SNAPSHOT " + Snapshot());
+	}
+}
+
+/// Estado do layout em uma linha (só para o teste de fumaça).
+std::string PreviewPanel::Snapshot() {
+	char b[600];
+	wxRect h = host->GetRect();
+	Slot *slot = CurrentSlot(context);
+	wxRect d = slot ? slot->display->GetRect() : wxRect();
+	bool in_box = slot && host->GetParent() == slot->box;
+	snprintf(b, sizeof(b), "modo=%s visivel=%d host_na_caixa=%d host=%dx%d@%d,%d display=%dx%d@%d,%d mostrado=%d caixa_de_video=%d(IsShown=%d pai=%d) painel=%d solto=%d muted=%d zoom=%.3f",
+	         ModeName(mode), visible ? 1 : 0, in_box ? 1 : 0, h.width, h.height, h.x, h.y, d.width, d.height, d.x, d.y,
+	         host->IsShownOnScreen() ? 1 : 0, slot && slot->box->IsShownOnScreen() ? 1 : 0, slot && slot->box->IsShown() ? 1 : 0,
+	         slot && slot->box->GetParent() && slot->box->GetParent()->IsShownOnScreen() ? 1 : 0, IsShownOnScreen() && host->GetParent() == this ? 1 : 0,
+	         float_dialog ? 1 : 0, selftest ? selftest->muted : -1, context->videoDisplay ? context->videoDisplay->GetWindowZoom() : 0.0);
+	return b;
 }
 
 void PreviewPanel::StepSelfTest() {
@@ -864,16 +1152,27 @@ void PreviewPanel::StepSelfTest() {
 		else if (el > 10000) { Diag("SELFTEST FALHOU: a edicao nao gerou novo ytt em 10 s"); st.timer.Stop(); }
 		break;
 	case SelfTest::Layout:
-		// comandos registrados: soltar, acoplar, esconder e mostrar, com 1 s entre cada um
-		if (el > 1000) {
-			static const char *cmds[] = {"tensho/preview/detach", "tensho/preview/detach", "tensho/preview/toggle", "tensho/preview/toggle"};
-			if (st.layout_step > 0) {
-				snprintf(b, sizeof(b), "SELFTEST layout apos '%s': visivel=%d solto=%d janela_solta=%d web_ok=%d", cmds[st.layout_step - 1],
-				         visible ? 1 : 0, floating ? 1 : 0, float_dialog ? 1 : 0, web && web->controller ? 1 : 0);
-				Diag(b);
-			}
-			if (st.layout_step < 4) {
-				cmd::call(cmds[st.layout_step], context);
+		// o que um usuário faria com os comandos: trocar de lado, de modo, soltar e acoplar, mexer no zoom; 1 s entre cada passo
+		if (el > 1200) {
+			struct Action { const char *label; const char *cmd; int zoom; };
+			static const Action steps[] = {
+				{"inicial", nullptr, 0},
+				{"zoom 50%", nullptr, 4},
+				{"zoom 100%", nullptr, 8},
+				{"toggle (volta ao Aegisub)", "tensho/preview/toggle", 0},
+				{"toggle (YouTube de novo)", "tensho/preview/toggle", 0},
+				{"mode (lado a lado)", "tensho/preview/mode", 0},
+				{"mode (solto)", "tensho/preview/mode", 0},
+				{"mode (alternado)", "tensho/preview/mode", 0},
+				{"detach (solto)", "tensho/preview/detach", 0},
+				{"detach (volta)", "tensho/preview/detach", 0},
+			};
+			constexpr int n = sizeof(steps) / sizeof(steps[0]);
+			if (st.layout_step > 0) Diag(std::string("SELFTEST layout apos '") + steps[st.layout_step - 1].label + "': " + Snapshot());
+			if (st.layout_step < n) {
+				Action const& a = steps[st.layout_step];
+				if (a.cmd) cmd::call(a.cmd, context);
+				if (a.zoom) context->videoDisplay->SetWindowZoom(a.zoom * 0.125 + 0.125);
 				++st.layout_step;
 				st.step_started = Clock::now();
 			}

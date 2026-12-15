@@ -231,6 +231,10 @@ void FrameMain::SetDisplayMode(int video, int audio) {
 
 	if (video == -1) sv = showVideo;
 	else if (video)  sv = context->project->VideoProvider() && !context->dialog->Get<DialogDetachedVideo>();
+#ifdef _WIN32
+	// Tensho Edition: com o YouTube no lugar do vídeo, a caixa de vídeo fica à mostra mesmo sem vídeo aberto
+	if (!sv && tensho::PreviewPanel::WantsVideoBox(context.get()) && !context->dialog->Get<DialogDetachedVideo>()) sv = true;
+#endif
 
 	if (audio == -1) sa = showAudio;
 	else if (audio)  sa = !!context->project->AudioProvider();
