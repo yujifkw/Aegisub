@@ -56,7 +56,7 @@ $gitHash = git -C $repositoryRootPath rev-parse --short HEAD 2>$null
 $gitVersionString = $gitRevision, $gitBranch, $gitHash -join '-'
 $exactGitTag = git -C $repositoryRootPath describe --exact-match --tags 2>$null
 
-if ($gitVersionString -eq $version['BUILD_GIT_VERSION_STRING']) {
+if ($gitVersionString -eq $version['BUILD_GIT_VERSION_STRING'] -and $version.ContainsKey('RESOURCE_BASE_VERSION')) {
   exit 0
 }
 
@@ -76,6 +76,17 @@ if ($exactGitTag -match $semVerMatch) {
       $version['INSTALLER_VERSION'] = ($Matches[1..3] -join '.')
       break;
     }
+  }
+}
+
+# Tensho Edition: o fork nao tem tags semver (v3.x.y); sem elas o res.rc fica sem RESOURCE_BASE_VERSION.
+# Usa entao a versao declarada no meson.build.
+if (-not $version.ContainsKey('RESOURCE_BASE_VERSION')) {
+  $mesonBuild = Get-Content (Join-Path $repositoryRootPath 'meson.build') -Raw
+  if ($mesonBuild -match "version:\s*'(\d+)\.(\d+)\.(\d+)'") {
+    $version['TAGGED_RELEASE'] = $false
+    $version['RESOURCE_BASE_VERSION'] = $Matches[1..3]
+    $version['INSTALLER_VERSION'] = ($Matches[1..3] -join '.')
   }
 }
 
