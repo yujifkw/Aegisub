@@ -81,7 +81,8 @@ if ($exactGitTag -match $semVerMatch) {
 
 # Tensho Edition: o fork nao tem tags semver (v3.x.y); sem elas o res.rc fica sem RESOURCE_BASE_VERSION.
 # Usa entao a versao declarada no meson.build.
-if (-not $version.ContainsKey('RESOURCE_BASE_VERSION')) {
+# (ao reler o git_version.h o valor volta como string, por isso o teste de tipo)
+if ($version['RESOURCE_BASE_VERSION'] -isnot [array]) {
   $mesonBuild = Get-Content (Join-Path $repositoryRootPath 'meson.build') -Raw
   if ($mesonBuild -match "version:\s*'(\d+)\.(\d+)\.(\d+)'") {
     $version['TAGGED_RELEASE'] = $false
