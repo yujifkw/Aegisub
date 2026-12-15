@@ -60,6 +60,9 @@
 #include <functional>
 #include <unordered_set>
 
+#ifdef _WIN32
+#include "tensho/theme.h" // Tensho Edition
+#endif
 #include <wx/bmpbuttn.h>
 #include <wx/button.h>
 #include <wx/checkbox.h>
@@ -643,5 +646,9 @@ void SubsEditBox::UpdateCharacterCount(std::string const& text) {
 	if (limit && length > limit)
 		char_count->SetBackgroundColour(to_wx(OPT_GET("Colour/Subtitle/Syntax/Background/Error")->GetColor()));
 	else
+#ifdef _WIN32
+		char_count->SetBackgroundColour(tensho::theme::IsDark() ? tensho::theme::Ui().surface : wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW)); // Tensho
+#else
 		char_count->SetBackgroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW));
+#endif
 }

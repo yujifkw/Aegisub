@@ -38,6 +38,9 @@
 #include <wx/bmpbuttn.h>
 #include <wx/button.h>
 #include <wx/dcclient.h>
+#ifdef _WIN32
+#include "tensho/theme.h" // Tensho Edition
+#endif
 #include <wx/dcmemory.h>
 #include <wx/menu.h>
 #include <wx/panel.h>
@@ -51,6 +54,21 @@ static inline size_t last_lt_or_eq(Container const& c, Value const& v) {
 	if (it == c.end() || *it > v)
 		--it;
 	return distance(c.begin(), it);
+}
+
+// Tensho Edition: as cores fixas (branco/preto) ficavam erradas no tema escuro; com tema claro ou clássico nada muda
+static wxColour KaraokeColour(bool text) {
+#ifdef _WIN32
+	if (tensho::theme::IsDark()) return text ? tensho::theme::Ui().text : tensho::theme::Ui().surface;
+#endif
+	return wxSystemSettings::GetColour(text ? wxSYS_COLOUR_WINDOWTEXT : wxSYS_COLOUR_WINDOW);
+}
+
+static wxBrush KaraokeBrush(bool text) {
+#ifdef _WIN32
+	if (tensho::theme::IsDark()) return wxBrush(KaraokeColour(text));
+#endif
+	return text ? *wxBLACK_BRUSH : *wxWHITE_BRUSH;
 }
 
 AudioKaraoke::AudioKaraoke(wxWindow *parent, agi::Context *c)
@@ -161,7 +179,7 @@ void AudioKaraoke::OnPaint(wxPaintEvent &) {
 	dc.SetPen(*wxTRANSPARENT_PEN);
 
 	int width_past_bmp = w + scroll_x - rendered_line.GetWidth();
-	dc.SetBrush(*wxWHITE_BRUSH);
+	dc.SetBrush(KaraokeBrush(false)); // Tensho: claro fixo ficava branco no tema escuro
 	if (width_past_bmp > 0)
 		dc.DrawRectangle(w - width_past_bmp, 0, width_past_bmp, h);
 
@@ -174,12 +192,12 @@ void AudioKaraoke::OnPaint(wxPaintEvent &) {
 			wxPoint(4, h / 2),
 			wxPoint(10, h / 2 + 6)
 		};
-		dc.SetBrush(*wxBLACK_BRUSH);
+		dc.SetBrush(KaraokeBrush(true));
 		dc.DrawPolygon(3, triangle);
 	}
 
 	if (rendered_line.GetWidth() - scroll_x > w) {
-		dc.SetBrush(*wxWHITE_BRUSH);
+		dc.SetBrush(KaraokeBrush(false));
 		dc.DrawRectangle(w - 20, 0, 20, h);
 
 		wxPoint triangle[] = {
@@ -187,7 +205,7 @@ void AudioKaraoke::OnPaint(wxPaintEvent &) {
 			wxPoint(w - 4, h / 2),
 			wxPoint(w - 10, h / 2 + 6)
 		};
-		dc.SetBrush(*wxBLACK_BRUSH);
+		dc.SetBrush(KaraokeBrush(true));
 		dc.DrawPolygon(3, triangle);
 	}
 }
@@ -204,12 +222,12 @@ void AudioKaraoke::RenderText() {
 	wxMemoryDC dc(rendered_line);
 
 	// Draw background
-	dc.SetBrush(wxBrush(wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW)));
+	dc.SetBrush(wxBrush(KaraokeColour(false)));
 	dc.SetPen(*wxTRANSPARENT_PEN);
 	dc.DrawRectangle(wxPoint(), bmp_size);
 
 	dc.SetFont(split_font);
-	dc.SetTextForeground(wxColour(wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT)));
+	dc.SetTextForeground(KaraokeColour(true));
 
 	// Draw each character in the line
 	int y = (bmp_size.GetHeight() - char_height) / 2;

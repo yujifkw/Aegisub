@@ -55,6 +55,9 @@
 #include "utils.h"
 #include "value_event.h"
 #include "version.h"
+#ifdef _WIN32
+#include "tensho/theme.h" // Tensho Edition
+#endif
 #include "xdg_desktop_portal_utils.h"
 
 #include <libaegisub/dispatch.h>
@@ -214,6 +217,10 @@ bool AegisubApp::OnInit() {
 	}
 #endif
 
+#ifdef _WIN32
+	// Tensho Edition: o tema (escuro, claro ou o clássico) decide as cores e o modo escuro dos controles nativos
+	tensho::theme::ApplyInitial();
+#endif
 #if defined(__WXMSW__) && wxVERSION_NUMBER >= 3300
 	if (OPT_GET("App/Dark Mode")->GetBool()) {
 		MSWEnableDarkMode(wxApp::DarkMode_Always);

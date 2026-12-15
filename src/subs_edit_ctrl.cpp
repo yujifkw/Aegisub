@@ -50,6 +50,9 @@
 #include <boost/algorithm/string/replace.hpp>
 #include <functional>
 
+#ifdef _WIN32
+#include "tensho/theme.h" // Tensho Edition
+#endif
 #include <wx/clipbrd.h>
 #include <wx/intl.h>
 #include <wx/menu.h>
@@ -265,6 +268,12 @@ void SubsTextEditCtrl::SetStyles() {
 
 	SetCaretForeground(StyleGetForeground(ss::NORMAL));
 	StyleSetBackground(wxSTC_STYLE_DEFAULT, default_background);
+#ifdef _WIN32
+	if (tensho::theme::IsDark()) { // Tensho: a seleção padrão do Scintilla é clara; usa o destaque do tema
+		SetSelBackground(true, tensho::theme::Ui().accent_dim);
+		SetSelForeground(true, tensho::theme::Ui().text);
+	}
+#endif
 
 	// Misspelling indicator
 	IndicatorSetStyle(0,wxSTC_INDIC_SQUIGGLE);

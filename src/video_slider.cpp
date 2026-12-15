@@ -44,6 +44,9 @@
 #include "utils.h"
 #include "video_controller.h"
 
+#ifdef _WIN32
+#include "tensho/theme.h" // Tensho Edition
+#endif
 #include <wx/dcbuffer.h>
 #include <wx/settings.h>
 
@@ -187,6 +190,13 @@ void VideoSlider::OnPaint(wxPaintEvent &) {
 	wxColour shad = wxSystemSettings::GetColour(wxSYS_COLOUR_3DDKSHADOW);
 	wxColour high = wxSystemSettings::GetColour(wxSYS_COLOUR_3DLIGHT);
 	wxColour face = wxSystemSettings::GetColour(wxSYS_COLOUR_3DFACE);
+#ifdef _WIN32
+	if (tensho::theme::IsDark()) { // Tensho: cores do tema no lugar das 3D do sistema
+		face = tensho::theme::Ui().window;
+		shad = tensho::theme::Ui().border_solid;
+		high = tensho::theme::Ui().text2;
+	}
+#endif
 	wxColour sel(123,251,232);
 	wxColour notSel(sel.Red()*2/5,sel.Green()*2/5,sel.Blue()*2/5);
 	wxColour bord(0,0,0);

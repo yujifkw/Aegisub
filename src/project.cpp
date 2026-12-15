@@ -310,7 +310,7 @@ void Project::LoadUnloadFiles(ProjectProperties properties) {
 		if (audio.empty())
 			CloseAudio();
 		else
-			DoLoadAudio(audio, false);
+			DoLoadAudio(audio, audio == video); // Tensho: áudio do projeto = o próprio vídeo sem faixa de áudio: ignora em silêncio
 	}
 	else if (loaded_video && OPT_GET("Video/Open Audio")->GetBool() && audio_file != video_file && video_provider->HasAudio())
 		DoLoadAudio(video, true);

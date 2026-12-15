@@ -37,6 +37,9 @@
 #include "command/command.h"
 #include "options.h"
 
+#ifdef _WIN32
+#include "tensho/theme.h" // Tensho Edition
+#endif
 #include <wx/dcbuffer.h>
 #include <wx/settings.h>
 #include <wx/tglbtn.h>
@@ -72,6 +75,9 @@ void ToggleBitmap::OnPaint(wxPaintEvent &) {
 	// Get background color
 	wxColour bgColor = command.IsActive(context) ? wxColour(0,255,0) : wxColour(255,0,0);
 	wxColor sysCol = wxSystemSettings::GetColour(wxSYS_COLOUR_BTNHIGHLIGHT);
+#ifdef _WIN32
+	if (tensho::theme::IsDark()) sysCol = tensho::theme::Ui().surface2; // Tensho: o realce claro do sistema estoura no escuro
+#endif
 	bgColor.Set(
 		(sysCol.Red() + bgColor.Red()) / 2,
 		(sysCol.Green() + bgColor.Green()) / 2,
