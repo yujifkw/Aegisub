@@ -35,6 +35,7 @@
 #include "video_display.h"
 #ifdef _WIN32
 #include "tensho/preview_panel.h" // Tensho Edition
+#include "tensho/card.h" // Tensho Edition
 #endif
 
 #include "libaegisub/log.h"
@@ -416,6 +417,8 @@ void VideoDisplay::FitClientSizeToVideo() {
 		SetMaxClientSize(newViewportSize / scale_factor);
 
 		GetGrandParent()->Layout();
+		// Tensho: com o VideoBox dentro de um cartao, o Layout acima nao chega na janela principal
+		tensho::RelayoutAbove(GetParent());
 	}
 
 	UpdateViewportSize(true, newViewportSize); // must be called after setting the client size

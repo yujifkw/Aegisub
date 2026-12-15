@@ -29,6 +29,7 @@
 #include <wx/weakref.h>
 
 #include <algorithm>
+#include <tuple>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -588,6 +589,8 @@ private:
 				row.pos = r.name_pos;
 				rows.push_back(std::move(row));
 			}
+			// comandos indisponiveis agora vao para o fim, mantendo a ordem da pontuacao
+			std::stable_partition(rows.begin(), rows.end(), [&](Row const& r) { return items[r.item].available; });
 			keep.clear();
 		}
 		else {
@@ -608,11 +611,12 @@ private:
 			}
 			add_group(_("Recent commands"), recs);
 			if (!rows.empty()) { Row h; h.header = true; h.text = _("All commands"); rows.push_back(h); }
-			std::vector<std::pair<std::u32string, int>> rest;
+			// disponiveis primeiro, cada grupo em ordem alfabetica
+			std::vector<std::tuple<bool, std::u32string, int>> rest;
 			for (size_t i = 0; i < items.size(); ++i)
-				if (!used.count(static_cast<int>(i))) rest.emplace_back(palette::Fold(items[i].name_utf8), static_cast<int>(i));
+				if (!used.count(static_cast<int>(i))) rest.emplace_back(!items[i].available, palette::Fold(items[i].name_utf8), static_cast<int>(i));
 			std::sort(rest.begin(), rest.end());
-			for (auto const& p : rest) { Row r; r.item = p.second; rows.push_back(r); }
+			for (auto const& p : rest) { Row r; r.item = std::get<2>(p); rows.push_back(r); }
 		}
 		int select = -1;
 		for (size_t i = 0; i < rows.size(); ++i) {

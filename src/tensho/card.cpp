@@ -109,4 +109,16 @@ void FollowWindowColour(wxWindow *panel) {
 
 int OuterMargin() { return theme::Modern() ? 3 : 0; }
 
+void RelayoutAbove(wxWindow *w) {
+	if (!w || !dynamic_cast<Card *>(w->GetParent())) return;
+	for (wxWindow *p = w; p; p = p->GetParent()) {
+		p->InvalidateBestSize();
+		if (p->IsTopLevel()) break;
+	}
+	for (wxWindow *p = w->GetParent(); p; p = p->GetParent()) {
+		p->Layout();
+		if (p->IsTopLevel()) break;
+	}
+}
+
 }

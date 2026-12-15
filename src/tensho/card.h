@@ -22,6 +22,9 @@ void FollowWindowColour(wxWindow *panel);
 /// Margem entre os cartões e a borda da janela (px lógicos; 0 no tema `classico`).
 int OuterMargin();
 
+/// Refaz o layout de w e dos ancestrais ate a janela de topo (o cartao esconde do pai a mudanca de tamanho minimo).
+void RelayoutAbove(wxWindow *w);
+
 }
 #else
 namespace tensho {
@@ -29,5 +32,6 @@ inline wxWindow *Wrap(wxWindow *w) { return w; }
 inline wxWindow *CardOf(wxWindow *w) { return w; }
 inline void FollowWindowColour(wxWindow *) {}
 inline int OuterMargin() { return 0; }
+inline void RelayoutAbove(wxWindow *) {}
 }
 #endif

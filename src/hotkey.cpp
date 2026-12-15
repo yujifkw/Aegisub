@@ -71,6 +71,45 @@ namespace {
 		if (changed)
 			hotkey::inst->SetHotkeyMap(std::move(hk_map));
 	}
+
+	// Tensho: atalhos do Edition para quem ja tinha um hotkey.json de versao anterior (o instalador
+	// nunca sobrescreve o hotkey.json). Troca so as combinacoes que ainda estao no valor antigo do
+	// preset e acrescenta as novas onde a tecla estiver livre; personalizacoes do usuario ficam.
+	void migrate_tensho_1() {
+		// {comando antigo, combinacao, comando novo}
+		const char *replaced[][3] = {
+			{"automation/lua/tensho_preview/Tensho/Preview YT/Atualizar", "F5", "tensho/preview/toggle"},
+			{"automation/lua/tensho_preview/Tensho/Preview YT/Ir para o frame atual", "Shift-F5", "tensho/preview/mode"},
+			{"automation/lua/tensho_preview/Tensho/Preview YT/Abrir", "Ctrl-F5", "tensho/preview/detach"},
+			{"video/focus_seek", "Ctrl-Space", "tensho/palette"},
+			{nullptr}
+		};
+		const char *added[][3] = {
+			{"tensho/palette", "Default", "Ctrl-Space"},
+			{"video/focus_seek", "Default", "Ctrl-Shift-Space"},
+			{"tensho/preview/toggle", "Default", "F5"},
+			{"tensho/preview/mode", "Default", "Shift-F5"},
+			{"tensho/preview/detach", "Default", "Ctrl-F5"},
+			{nullptr}
+		};
+
+		auto hk_map = hotkey::inst->GetHotkeyMap();
+		agi::hotkey::Hotkey::HotkeyMap out;
+		for (auto& [name, combo] : hk_map) {
+			bool swapped = false;
+			for (size_t i = 0; replaced[i][0]; ++i) {
+				if (name == replaced[i][0] && combo.Str() == replaced[i][1]) {
+					out.insert(make_pair(std::string(replaced[i][2]), agi::hotkey::Combo(combo.Context(), replaced[i][2], combo.Str())));
+					swapped = true;
+					break;
+				}
+			}
+			if (!swapped) out.insert(make_pair(name, combo));
+		}
+		hotkey::inst->SetHotkeyMap(std::move(out));
+		migrate_hotkeys(added);
+	}
+
 }
 
 namespace hotkey {
@@ -122,6 +161,12 @@ void init() {
 		migrations.emplace_back("app/minimize");
 	}
 #endif
+
+	// Tensho: ver migrate_tensho_1
+	if (boost::find(migrations, "tensho-1") == end(migrations)) {
+		migrate_tensho_1();
+		migrations.emplace_back("tensho-1");
+	}
 
 	OPT_SET("App/Hotkey Migrations")->SetListString(std::move(migrations));
 }
