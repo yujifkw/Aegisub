@@ -9,14 +9,14 @@ using namespace tensho;
 
 TEST(tensho_mode, focus_keeps_the_essentials) {
 	for (const char *c : {"subtitle/open", "subtitle/save", "video/play", "audio/play/selection", "audio/commit", "time/shift",
-	                      "tool/translation_assistant", "edit/undo", "app/exit"}) {
+	                      "tool/translation_assistant", "edit/undo", "app/exit", "audio/karaoke"}) {
 		EXPECT_FALSE(mode::FocusHidesToolbarButton(c)) << c;
 		EXPECT_FALSE(mode::FocusHidesMenuCommand(c)) << c;
 	}
 }
 
 TEST(tensho_mode, focus_hides_the_rare) {
-	EXPECT_TRUE(mode::FocusHidesToolbarButton("audio/karaoke"));
+	EXPECT_TRUE(mode::FocusHidesToolbarButton("audio/play/to_end"));
 	EXPECT_TRUE(mode::FocusHidesToolbarButton("video/tool/perspective"));
 	EXPECT_TRUE(mode::FocusHidesMenuCommand("tool/export"));
 	EXPECT_TRUE(mode::FocusHidesSubmenu("main/video/override ar"));

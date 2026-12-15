@@ -20,26 +20,29 @@ wxBitmapBundle Bundle(const char *command, int size, bool active) {
 	if (!e) return {};
 
 	auto const& pal = theme::Ui();
-	std::string color = HexOf(active ? pal.accent : pal.text2);
+	// duotone (2.6): o principal em `text` (ou `accent` se ativo) e o detalhe interno em `text2`/`accent` a 45 %
+	std::string color = HexOf(active ? pal.accent : pal.text);
+	std::string second = HexOf(active ? pal.accent : pal.text2);
 	std::string accent = HexOf(pal.accent);
 	// o cache vale por tema: a chave inclui as cores
-	static std::map<std::tuple<std::string, int, std::string, std::string>, wxBitmapBundle> cache;
-	auto key = std::make_tuple(std::string(e->command), size, color, accent);
+	static std::map<std::tuple<std::string, int, std::string, std::string, std::string>, wxBitmapBundle> cache;
+	auto key = std::make_tuple(std::string(e->command), size, color, accent, second);
 	if (auto it = cache.find(key); it != cache.end()) return it->second;
 
-	std::string svg = BuildSvg(e->icon, color, StripColor(e->strip, accent));
+	std::string svg = BuildSvg(e->icon, color, StripColor(e->strip, accent), second);
 	if (svg.empty()) return {};
 	wxBitmapBundle b = wxBitmapBundle::FromSVG(svg.c_str(), wxSize(size, size));
 	cache[key] = b;
 	return b;
 }
 
-wxBitmapBundle ById(const char *icon, int size, wxColour const& color) {
+wxBitmapBundle ById(const char *icon, int size, wxColour const& color, wxColour const& secondary) {
 	std::string hex = HexOf(color);
-	static std::map<std::tuple<std::string, int, std::string>, wxBitmapBundle> cache;
-	auto key = std::make_tuple(std::string(icon), size, hex);
+	std::string sec = secondary.IsOk() ? HexOf(secondary) : std::string();
+	static std::map<std::tuple<std::string, int, std::string, std::string>, wxBitmapBundle> cache;
+	auto key = std::make_tuple(std::string(icon), size, hex, sec);
 	if (auto it = cache.find(key); it != cache.end()) return it->second;
-	std::string svg = BuildSvg(icon, hex, hex);
+	std::string svg = BuildSvg(icon, hex, hex, sec);
 	if (svg.empty()) return {};
 	wxBitmapBundle b = wxBitmapBundle::FromSVG(svg.c_str(), wxSize(size, size));
 	cache[key] = b;

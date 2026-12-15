@@ -3,6 +3,7 @@
 
 #include "command/command.h"
 
+#include "dimensions.h"
 #include "palette.h"
 #include "preview_panel.h"
 #include "proxy_copy.h"
@@ -12,6 +13,7 @@
 #include "options.h"
 
 #include "include/aegisub/context.h"
+#include "project.h"
 
 namespace cmd {
 
@@ -130,6 +132,47 @@ struct tensho_video_proxy_revert final : public Command {
 	void operator()(agi::Context *c) override { tensho::proxycopy::Revert(c); }
 };
 
+/// tensho/video/dimensions: abre o menu das dimensões do vídeo (zoom, proporção, cópia em 1080p) na barra de ferramentas visuais.
+struct tensho_video_dimensions final : public Command {
+	CMD_NAME("tensho/video/dimensions")
+	STR_MENU("Video dimensions...")
+	STR_DISP("Video dimensions")
+	STR_HELP("Zoom, aspect ratio and the 1080p copy of the video")
+	CMD_TYPE(COMMAND_VALIDATE)
+
+	bool Validate(const agi::Context *c) override { return !!c->project->VideoProvider(); }
+	void operator()(agi::Context *c) override { tensho::dimensions::ShowMenu(c); }
+};
+
+/// tensho/video/zoom/<N>: zoom do vídeo em N % (25..150).
+struct tensho_video_zoom final : public Command {
+	explicit tensho_video_zoom(int percent) : percent(percent), id("tensho/video/zoom/" + std::to_string(percent)), text(std::to_string(percent) + "%") { }
+	const char *name() const override { return id.c_str(); }
+	wxString StrMenu(const agi::Context *) const override { return wxString::FromUTF8(text); }
+	wxString StrDisplay(const agi::Context *) const override { return wxString::FromUTF8(text); }
+	wxString StrHelp() const override { return wxString::Format(_("Set zoom to %d%%"), percent); }
+	int Type() const override { return COMMAND_VALIDATE | COMMAND_RADIO; }
+
+	bool Validate(const agi::Context *c) override { return !!c->project->VideoProvider(); }
+	bool IsActive(const agi::Context *c) override { return tensho::dimensions::IsZoomPercent(c, percent); }
+	void operator()(agi::Context *c) override { tensho::dimensions::SetZoomPercent(c, percent); }
+
+private:
+	int percent;
+	std::string id, text;
+};
+
+struct tensho_video_zoom_fit final : public Command {
+	CMD_NAME("tensho/video/zoom/fit")
+	STR_MENU("&Fit to window")
+	STR_DISP("Fit to window")
+	STR_HELP("Picks the largest zoom that keeps the whole video visible in the main window")
+	CMD_TYPE(COMMAND_VALIDATE)
+
+	bool Validate(const agi::Context *c) override { return !!c->project->VideoProvider(); }
+	void operator()(agi::Context *c) override { tensho::dimensions::FitToWindow(c); }
+};
+
 /// tensho/favorite/1..9: executa a N-esima favorita (Tensho/Favorites), a mesma que o painel lateral mostra com "Alt N".
 struct tensho_favorite final : public Command {
 	explicit tensho_favorite(int n) : n(n), id("tensho/favorite/" + std::to_string(n)) { }
@@ -157,6 +200,9 @@ void init_tensho() {
 	reg(std::make_unique<tensho_sidebar_collapse>());
 	reg(std::make_unique<tensho_video_proxy>());
 	reg(std::make_unique<tensho_video_proxy_revert>());
+	reg(std::make_unique<tensho_video_dimensions>());
+	for (int pct : {25, 50, 75, 100, 125, 150}) reg(std::make_unique<tensho_video_zoom>(pct));
+	reg(std::make_unique<tensho_video_zoom_fit>());
 	for (int n = 1; n <= 9; ++n) reg(std::make_unique<tensho_favorite>(n));
 }
 

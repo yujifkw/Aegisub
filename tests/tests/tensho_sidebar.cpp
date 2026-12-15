@@ -202,3 +202,25 @@ TEST(tensho_sidebar, master_menu_not_in_panel) {
 	ASSERT_EQ(s.favorites.size(), 1u);
 	EXPECT_EQ(s.favorites[0], "video/play");
 }
+
+TEST(tensho_sidebar, settings_read_the_loader_values_with_its_defaults) {
+	std::string conf = "lang:pt\r\nalpha_100:true\r\nauto_update:false\r\nlicense_key:TS-ABCD-1234-WXYZ-0987\r\n";
+	EXPECT_EQ(ConfLang(conf), "pt");
+	EXPECT_TRUE(ConfBool(conf, kAlpha100ConfKey, false));
+	EXPECT_FALSE(ConfBool(conf, kAutoUpdateConfKey, true));
+	// sem as linhas: padrão do loader (lang en, alpha_100 false, auto_update true)
+	EXPECT_EQ(ConfLang(""), "en");
+	EXPECT_FALSE(ConfBool("", kAlpha100ConfKey, false));
+	EXPECT_TRUE(ConfBool("lang:pt\n", kAutoUpdateConfKey, true));
+	EXPECT_EQ(ConfLang("lang:fr\n"), "en");
+	EXPECT_TRUE(ConfBool("alpha_100:talvez\n", kAlpha100ConfKey, true));   // texto estranho: padrão
+}
+
+TEST(tensho_sidebar, settings_write_keeps_the_license_key_and_other_lines) {
+	std::string conf = "lang:en\r\nlicense_key:TS-ABCD-1234-WXYZ-0987\r\nlast_tool:Fadeworks\r\n";
+	std::string out = ConfSet(conf, kLangConfKey, "pt");
+	out = ConfSet(out, kAlpha100ConfKey, BoolText(true));
+	out = ConfSet(out, kAutoUpdateConfKey, BoolText(false));
+	EXPECT_EQ(out, "lang:pt\r\nlicense_key:TS-ABCD-1234-WXYZ-0987\r\nlast_tool:Fadeworks\r\nalpha_100:true\r\nauto_update:false\r\n");
+	EXPECT_EQ(ConfGet(out, "license_key").value(), "TS-ABCD-1234-WXYZ-0987");
+}

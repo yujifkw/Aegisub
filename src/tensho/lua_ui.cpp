@@ -11,6 +11,7 @@
 
 #include "json_tree.h"
 #include "preview_panel.h"
+#include "sidebar_core.h"
 #include "theme.h"
 
 #include "dialogs.h"
@@ -19,6 +20,7 @@
 #include <libaegisub/color.h>
 #include <libaegisub/dispatch.h>
 #include <libaegisub/log.h>
+#include <libaegisub/path.h>
 
 #include <lua.hpp>
 
@@ -46,6 +48,7 @@
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 
 using Microsoft::WRL::Callback;
@@ -108,6 +111,7 @@ std::string KitFile(const unsigned char *data, size_t n) { return std::string(re
 std::string KitHtml() {
 	std::string html = KitFile(kUiKit_index_html, kUiKit_index_html_size);
 	ReplaceFirst(html, "<link rel=\"stylesheet\" href=\"kit.css\">", "<style>\n" + KitFile(kUiKit_kit_css, kUiKit_kit_css_size) + "\n</style>");
+	ReplaceFirst(html, "<script src=\"layouts.js\"></script>", "<script>\n" + KitFile(kUiKit_layouts_js, kUiKit_layouts_js_size) + "\n</script>");
 	ReplaceFirst(html, "<script src=\"kit.js\"></script>", "<script>\n" + KitFile(kUiKit_kit_js, kUiKit_kit_js_size) + "\n</script>");
 	return html;
 }
@@ -649,11 +653,27 @@ int FallbackDisplay(lua_State *L) {
 
 std::string ThemeJson() { return theme::UiJson(); }
 
+/// Idioma dos rótulos dos layouts ("pt" ou "en"): o mesmo `lang` do tensho_global.conf que o loader usa.
+std::string KitLang() {
+	try {
+		std::ifstream in(std::filesystem::path(config::path->Decode("?user/tensho_global.conf").wstring()), std::ios::binary);
+		std::ostringstream ss;
+		ss << in.rdbuf();
+		return sidebar::ConfLang(ss.str());
+	}
+	catch (std::exception const&) { return "en"; }
+}
+
 int Display(lua_State *L) {
 	Model m = ReadModel(L);   // erros viram erro de Lua em Guarded
 
-	std::string title;
+	// 4º argumento: o título (texto) ou { title =, layout = } (layout = id do layout da ferramenta em ui-kit/layouts)
+	std::string title, layout;
 	if (lua_isstring(L, 4)) title = lua_tostring(L, 4);
+	else if (lua_istable(L, 4)) {
+		title = FieldStr(L, 4, "title");
+		layout = FieldStr(L, 4, "layout");
+	}
 
 	Outcome oc = RunWindow(title, [&]() -> Page {
 		if (m.buttons.empty()) {
@@ -662,7 +682,7 @@ int Display(lua_State *L) {
 		}
 		Page page;
 		page.html = KitHtml();
-		page.init_json = "{\"theme\":" + ThemeJson() + ",\"dialog\":" + ToJson(m, title) + "}";
+		page.init_json = "{\"theme\":" + ThemeJson() + ",\"lang\":" + json::quote(KitLang()) + ",\"dialog\":" + ToJson(m, title, layout) + "}";
 		Diag("display: " + std::to_string(m.controls.size()) + " controles, " + std::to_string(m.buttons.size()) + " botoes");
 		return page;
 	}, nullptr);

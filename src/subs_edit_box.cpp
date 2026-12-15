@@ -62,6 +62,7 @@
 #include <unordered_set>
 
 #ifdef _WIN32
+#include "tensho/skin.h" // Tensho Edition
 #include "tensho/theme.h" // Tensho Edition
 #endif
 #include <wx/bmpbuttn.h>
@@ -125,6 +126,11 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 
 	style_box = MakeComboBox("Default", wxCB_READONLY, &SubsEditBox::OnStyleChange, _("Style for this line"));
 
+#ifdef _WIN32
+	if (tensho::Modern())
+		style_edit_button = new tensho::skin::GhostButton(this, _("Edit")); // Tensho: botão fantasma
+	else
+#endif
 	style_edit_button = new wxButton(this, -1, _("Edit"), wxDefaultPosition,
 		wxSize(GetTextExtent(_("Edit")).GetWidth() + 20, -1));
 	style_edit_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
@@ -139,12 +145,12 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 	actor_box = new Placeholder<wxComboBox>(this, _("Actor"), wxSize(110, -1), wxCB_DROPDOWN | wxTE_PROCESS_ENTER, _("Actor name for this speech. This is only for reference, and is mainly useless."));
 	Bind(wxEVT_TEXT, &SubsEditBox::OnActorChange, this, actor_box->GetId());
 	Bind(wxEVT_COMBOBOX, &SubsEditBox::OnActorChange, this, actor_box->GetId());
-	top_sizer->Add(actor_box, wxSizerFlags(2).Center().Border(wxRIGHT));
+	top_sizer->Add(Flat(actor_box), wxSizerFlags(2).Center().Border(wxRIGHT));
 
 	effect_box = new Placeholder<wxComboBox>(this, _("Effect"), wxSize(80,-1), wxCB_DROPDOWN | wxTE_PROCESS_ENTER, _("Effect for this line. This can be used to store extra information for karaoke scripts, or for the effects supported by the renderer."));
 	Bind(wxEVT_TEXT, &SubsEditBox::OnEffectChange, this, effect_box->GetId());
 	Bind(wxEVT_COMBOBOX, &SubsEditBox::OnEffectChange, this, effect_box->GetId());
-	top_sizer->Add(effect_box, 3, wxALIGN_CENTER, 0);
+	top_sizer->Add(Flat(effect_box), 3, wxALIGN_CENTER, 0);
 
 	char_count = new wxTextCtrl(this, -1, "0", wxDefaultPosition, wxDefaultSize, wxTE_READONLY | wxTE_CENTER);
 	char_count->SetInitialSize(char_count->GetSizeFromText(wxS("000")));
@@ -156,7 +162,7 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 
 	layer = new wxSpinCtrl(this,-1,"",wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER,0,999,0);
 	layer->SetToolTip(_("Layer number"));
-	middle_left_sizer->Add(layer, wxSizerFlags().Center());
+	middle_left_sizer->Add(Flat(layer, true), wxSizerFlags().Center());
 	middle_left_sizer->AddSpacer(5);
 
 	start_time = MakeTimeCtrl(_("Start time"), TIME_START);
@@ -189,6 +195,10 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 	by_time = MakeRadio(_("T&ime"), true, _("Time by h:mm:ss.cs"));
 	by_frame = MakeRadio(_("F&rame"), false, _("Time by frame number"));
 	by_frame->Enable(false);
+#ifdef _WIN32
+	if (tensho::Modern()) // Tensho (2.6): Tempo/Quadro como controle segmentado (os radios ficam escondidos e continuam mandando)
+		middle_right_sizer->Add(tensho::skin::Segmented(this, by_time, by_frame), wxSizerFlags().Center().Border(wxRIGHT));
+#endif
 
 	split_box = new wxCheckBox(this,-1,_("Show Original"));
 	split_box->SetToolTip(_("Show the contents of the subtitle line when it was first selected above the edit box. This is sometimes useful when editing subtitles or translating subtitles into another language."));
@@ -259,10 +269,11 @@ SubsEditBox::~SubsEditBox() {
 
 wxTextCtrl *SubsEditBox::MakeMarginCtrl(wxString const& tooltip, int margin, wxString const& commit_msg) {
 	wxTextCtrl *ctrl = new wxTextCtrl(this, -1, "", wxDefaultPosition, wxDefaultSize, wxTE_CENTRE | wxTE_PROCESS_ENTER, IntValidator(0, true));
+	wxWindow *item = Flat(ctrl, true);
 	ctrl->SetInitialSize(ctrl->GetSizeFromText(wxS("0000")));
 	ctrl->SetMaxLength(5);
 	ctrl->SetToolTip(tooltip);
-	middle_left_sizer->Add(ctrl, wxSizerFlags().Center());
+	middle_left_sizer->Add(item, wxSizerFlags().Center());
 
 	Bind(wxEVT_TEXT, [=, this](wxCommandEvent&) {
 		int value = agi::util::mid(-9999, atoi(ctrl->GetValue().utf8_str()), 99999);
@@ -275,37 +286,55 @@ wxTextCtrl *SubsEditBox::MakeMarginCtrl(wxString const& tooltip, int margin, wxS
 
 TimeEdit *SubsEditBox::MakeTimeCtrl(wxString const& tooltip, TimeField field) {
 	TimeEdit *ctrl = new TimeEdit(this, -1, c, "", wxDefaultSize, field == TIME_END);
+	wxWindow *item = Flat(ctrl, true); // Tensho (2.6): só a aparência muda; o TimeEdit é o mesmo
 	ctrl->SetInitialSize(ctrl->GetSizeFromText(wxS(" 0:00:00.000 ")));
 	ctrl->SetToolTip(tooltip);
 	Bind(wxEVT_TEXT, [=, this](wxCommandEvent&) { CommitTimes(field); }, ctrl->GetId());
 	ctrl->Bind(wxEVT_CHAR_HOOK, time_edit_char_hook);
-	middle_left_sizer->Add(ctrl, wxSizerFlags().Center());
+	middle_left_sizer->Add(item, wxSizerFlags().Center());
 	return ctrl;
 }
 
 void SubsEditBox::MakeButton(const char *cmd_name) {
 	cmd::Command *command = cmd::get(cmd_name);
-	wxBitmapButton *btn = new wxBitmapButton(this, -1, command->Icon(tensho::Modern() ? 18 : 16)); // Tensho: ícones de linha, 18 px
+	wxControl *btn;
+#ifdef _WIN32
+	if (tensho::Modern()) btn = new tensho::skin::GhostButton(this, cmd_name, command->Icon(18)); // Tensho: ícones de linha, 18 px, botão fantasma
+	else
+#endif
+	btn = new wxBitmapButton(this, -1, command->Icon(tensho::Modern() ? 18 : 16));
 	tool_tip_bindings.emplace_back(btn, command->StrHelp(), "Subtitle Edit Box", cmd_name);
 
 	middle_right_sizer->Add(btn, wxSizerFlags().Expand());
 	btn->Bind(wxEVT_BUTTON, std::bind(&SubsEditBox::CallCommand, this, cmd_name));
 }
 
-wxButton *SubsEditBox::MakeBottomButton(const char *cmd_name) {
+wxControl *SubsEditBox::MakeBottomButton(const char *cmd_name) {
 	cmd::Command *command = cmd::get(cmd_name);
-	wxButton *btn = new wxButton(this, -1, command->StrDisplay(c));
+	wxControl *btn;
+#ifdef _WIN32
+	if (tensho::Modern()) btn = new tensho::skin::GhostButton(this, command->StrDisplay(c));
+	else
+#endif
+	btn = new wxButton(this, -1, command->StrDisplay(c));
 	tool_tip_bindings.emplace_back(btn, command->StrHelp(), "Subtitle Edit Box", cmd_name);
 
 	btn->Bind(wxEVT_BUTTON, std::bind(&SubsEditBox::CallCommand, this, cmd_name));
 	return btn;
 }
 
+wxWindow *SubsEditBox::Flat(wxWindow *ctrl, [[maybe_unused]] bool monospace) {
+#ifdef _WIN32
+	if (tensho::Modern()) return tensho::skin::Field(ctrl, FromDIP(28), monospace);
+#endif
+	return ctrl;
+}
+
 wxComboBox *SubsEditBox::MakeComboBox(wxString const& initial_text, int style, void (SubsEditBox::*handler)(wxCommandEvent&), wxString const& tooltip) {
 	wxString styles[] = { "Default" };
 	wxComboBox *ctrl = new wxComboBox(this, -1, initial_text, wxDefaultPosition, wxSize(110,-1), 1, styles, style | wxTE_PROCESS_ENTER);
 	ctrl->SetToolTip(tooltip);
-	top_sizer->Add(ctrl, wxSizerFlags(2).Center().Border(wxRIGHT));
+	top_sizer->Add(Flat(ctrl), wxSizerFlags(2).Center().Border(wxRIGHT));
 	Bind(wxEVT_COMBOBOX, handler, this, ctrl->GetId());
 	return ctrl;
 }
@@ -315,7 +344,8 @@ wxRadioButton *SubsEditBox::MakeRadio(wxString const& text, bool start, wxString
 	ctrl->SetValue(start);
 	ctrl->SetToolTip(tooltip);
 	Bind(wxEVT_RADIOBUTTON, &SubsEditBox::OnFrameTimeRadio, this, ctrl->GetId());
-	middle_right_sizer->Add(ctrl, wxSizerFlags().Expand().Border(wxRIGHT));
+	if (!tensho::Modern()) // Tensho: no visual novo, o controle segmentado faz o papel dos radios
+		middle_right_sizer->Add(ctrl, wxSizerFlags().Expand().Border(wxRIGHT));
 	return ctrl;
 }
 

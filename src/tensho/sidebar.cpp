@@ -6,6 +6,7 @@
 #include "card.h"
 #include "icons.h"
 #include "lua_ui.h"
+#include "skin.h"
 #include "theme.h"
 
 #include "auto4_base.h"
@@ -22,6 +23,8 @@
 
 #include <wx/app.h>
 #include <wx/button.h>
+#include <wx/checkbox.h>
+#include <wx/choice.h>
 #include <wx/dcbuffer.h>
 #include <wx/dcgraph.h>
 #include <wx/frame.h>
@@ -50,6 +53,7 @@ namespace {
 constexpr const char *kFavoritesOpt = "Tensho/Favorites";
 constexpr const char *kVisibleOpt = "Tensho/Sidebar/Visible";
 constexpr const char *kCollapsedOpt = "Tensho/Sidebar/Collapsed";
+constexpr const char *kSettingsOpenOpt = "Tensho/Sidebar/Settings Open";
 constexpr int kExpandedWidth = 230;    // px lógicos, com o cartão
 constexpr int kCollapsedWidth = 44;
 
@@ -358,7 +362,7 @@ private:
 		wxFont smallf = base;
 		smallf.SetPointSize(std::max(7, base.GetPointSize() - 1));
 		if (row.locked) {
-			wxBitmapBundle lock = icons::ById("lock", 16, pal.text2);
+			wxBitmapBundle lock = icons::ById("lock", 16, pal.text, pal.text2);
 			DrawBundle(dc, lock, right - FromDIP(16), cy);
 			right -= FromDIP(22);
 		}
@@ -456,7 +460,7 @@ private:
 			dc.SetBrush(wxBrush(WithAlpha(pal.text, 26)));
 			dc.DrawRoundedRectangle(b, FromDIP(6));
 		}
-		wxBitmapBundle ic = icons::ById(collapsed ? "layout-sidebar-right-expand" : "layout-sidebar-right-collapse", 18, hover ? pal.text : pal.text2);
+		wxBitmapBundle ic = icons::ById(collapsed ? "layout-sidebar-right-expand" : "layout-sidebar-right-collapse", 18, pal.text, pal.text2);
 		if (ic.IsOk()) {
 			wxBitmap bmp = ic.GetBitmapFor(this);
 			if (bmp.IsOk()) dc.DrawBitmap(bmp, b.x + (b.width - bmp.GetLogicalWidth()) / 2, b.y + (b.height - bmp.GetLogicalHeight()) / 2, true);
@@ -474,6 +478,7 @@ public:
 	bool editing = false;   ///< com chave salva, o campo so aparece depois de "Trocar chave"
 	wxStaticText *title, *status;
 	std::function<void()> on_changed;
+	std::function<void()> on_relayout;   ///< a altura mudou: quem contém o campo refaz o layout
 
 	explicit LicenseBox(wxWindow *parent) : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL) {
 		title = new wxStaticText(this, wxID_ANY, _("License key"));
@@ -543,7 +548,9 @@ public:
 		change->Show(has && !editing);
 		remove->Show(has);
 		Layout();
-		if (GetParent()) GetParent()->Layout();
+		InvalidateBestSize();
+		if (on_relayout) on_relayout();
+		else if (GetParent()) GetParent()->Layout();
 	}
 
 	void Save() {
@@ -576,6 +583,207 @@ public:
 	}
 };
 
+// ---- rodapé: Configurações (idioma, Alpha 100, atualização automática, licença, Preferências) ----
+class SettingsBox final : public wxPanel {
+public:
+	LicenseBox *license = nullptr;
+	std::function<void()> on_relayout;
+	std::function<void()> on_changed;      ///< gravou o tensho_global.conf: recarregar os scripts
+	std::function<void()> on_expand_panel; ///< com o painel recolhido, o clique no ícone abre o painel
+	std::function<void()> on_preferences;
+
+	explicit SettingsBox(wxWindow *parent) : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL) {
+		SetBackgroundStyle(wxBG_STYLE_PAINT);
+		head = new Head(this);
+		body = new wxPanel(this, wxID_ANY);
+		license = new LicenseBox(body);
+
+		lang_label = new wxStaticText(body, wxID_ANY, _("Language"));
+		lang = new wxChoice(body, wxID_ANY);
+		lang->Append(wxString::FromUTF8("Portugu\xC3\xAAs"));
+		lang->Append("English");
+		alpha = new wxCheckBox(body, wxID_ANY, _("Alpha as 0 to 100%"));
+		update = new wxCheckBox(body, wxID_ANY, _("Update automatically"));
+		update->SetToolTip(_("Used by the TenshoScripts loader outside of the Edition; here the Mod updates itself."));
+		scripts_title = new wxStaticText(body, wxID_ANY, "TenshoScripts");
+		prefs = new skin::GhostButton(body, _("Aegisub preferences..."));
+
+		auto *lrow = new wxBoxSizer(wxHORIZONTAL);
+		lrow->Add(lang_label, 1, wxALIGN_CENTER_VERTICAL);
+		lrow->Add(lang, 0, wxALIGN_CENTER_VERTICAL);
+		auto *b = new wxBoxSizer(wxVERTICAL);
+		b->Add(scripts_title, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
+		b->Add(lrow, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(8));
+		b->Add(alpha, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(8));
+		b->Add(update, 0, wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, FromDIP(8));
+		b->Add(license, 0, wxEXPAND);
+		b->Add(prefs, 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(8));
+		body->SetSizer(b);
+
+		auto *s = new wxBoxSizer(wxVERTICAL);
+		s->Add(head, 0, wxEXPAND);
+		s->Add(body, 0, wxEXPAND);
+		SetSizer(s);
+
+		head->on_click = [this] {
+			if (collapsed) { OPT_SET(kSettingsOpenOpt)->SetBool(true); if (on_expand_panel) on_expand_panel(); }
+			else OPT_SET(kSettingsOpenOpt)->SetBool(!Open());
+		};
+		open_conn = OPT_SUB(kSettingsOpenOpt, [this](agi::OptionValue const&) { Apply(); });
+		license->on_relayout = [this] { Relayout(); };
+		lang->Bind(wxEVT_CHOICE, [this](wxCommandEvent &) { Set(kLangConfKey, lang->GetSelection() == 0 ? "pt" : "en"); });
+		alpha->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent &) { Set(kAlpha100ConfKey, BoolText(alpha->GetValue())); });
+		update->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent &) { Set(kAutoUpdateConfKey, BoolText(update->GetValue())); });
+		prefs->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { if (on_preferences) on_preferences(); });
+		Bind(wxEVT_PAINT, [this](wxPaintEvent &) {
+			wxAutoBufferedPaintDC dc(this);
+			dc.SetBackground(wxBrush(theme::Ui().surface));
+			dc.Clear();
+			dc.SetPen(wxPen(theme::Ui().border_solid, 1));
+			dc.DrawLine(0, 0, GetClientSize().x, 0);
+		});
+		Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) { });
+		ApplyTheme();
+		Load();
+		Apply();
+	}
+
+	bool Open() const { return OptBool(kSettingsOpenOpt, false); }
+
+	void SetCollapsed(bool c) { collapsed = c; head->collapsed = c; Apply(); }
+
+	/// Relê o arquivo (outro programa, ou o loader, pode ter mexido).
+	void Load() {
+		std::string conf = ReadConf();
+		lang->SetSelection(ConfLang(conf) == "pt" ? 0 : 1);
+		alpha->SetValue(ConfBool(conf, kAlpha100ConfKey, false));
+		update->SetValue(ConfBool(conf, kAutoUpdateConfKey, true));
+	}
+
+	void ApplyTheme() {
+		auto const& pal = theme::Ui();
+		body->SetBackgroundColour(pal.surface);
+		SetBackgroundColour(pal.surface);
+		for (wxWindow *w : {static_cast<wxWindow *>(lang_label), static_cast<wxWindow *>(alpha), static_cast<wxWindow *>(update)}) {
+			w->SetBackgroundColour(pal.surface);
+			w->SetForegroundColour(pal.text);
+		}
+		scripts_title->SetBackgroundColour(pal.surface);
+		scripts_title->SetForegroundColour(pal.text2);
+		license->ApplyTheme();
+		head->Refresh();
+		Refresh();
+	}
+
+	void Relayout() {
+		body->InvalidateBestSize();
+		body->Layout();
+		InvalidateBestSize();
+		Layout();
+		Refresh();
+		if (on_relayout) on_relayout();
+	}
+
+	/// Abre o grupo e põe o foco no campo da chave.
+	void FocusKey(wxString const& message) {
+		if (!Open()) OPT_SET(kSettingsOpenOpt)->SetBool(true);
+		license->ShowState(false, message);
+		license->edit->SetFocus();
+	}
+
+	std::string State() const {
+		return std::string("settings=") + (Open() ? "open" : "closed") + " lang=" + (lang->GetSelection() == 0 ? "pt" : "en") +
+		       " alpha=" + BoolText(alpha->GetValue()) + " update=" + BoolText(update->GetValue()) +
+		       " keyfocus=" + (license->edit->HasFocus() ? "1" : "0");
+	}
+	void TestLang(std::string const& v) { lang->SetSelection(v == "pt" ? 0 : 1); Set(kLangConfKey, v == "pt" ? "pt" : "en"); }
+	void TestAlpha(bool v) { alpha->SetValue(v); Set(kAlpha100ConfKey, BoolText(v)); }
+	void TestUpdate(bool v) { update->SetValue(v); Set(kAutoUpdateConfKey, BoolText(v)); }
+
+private:
+	class Head final : public wxWindow {
+	public:
+		std::function<void()> on_click;
+		bool collapsed = false;
+
+		explicit Head(wxWindow *parent) : wxWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE) {
+			SetBackgroundStyle(wxBG_STYLE_PAINT);
+			SetMinSize(wxSize(-1, FromDIP(38)));
+			Bind(wxEVT_PAINT, &Head::OnPaint, this);
+			Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) { });
+			Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &) { if (on_click) on_click(); });
+			Bind(wxEVT_ENTER_WINDOW, [this](wxMouseEvent &) { hover = true; SetCursor(wxCursor(wxCURSOR_HAND)); Refresh(); });
+			Bind(wxEVT_LEAVE_WINDOW, [this](wxMouseEvent &) { hover = false; SetCursor(wxNullCursor); Refresh(); });
+			SetToolTip(_("Settings"));
+		}
+		bool AcceptsFocus() const override { return false; }
+		bool open = false;
+
+	private:
+		bool hover = false;
+		void OnPaint(wxPaintEvent &) {
+			wxAutoBufferedPaintDC bdc(this);
+			wxGCDC dc(bdc);
+			auto const& pal = theme::Ui();
+			dc.SetBackground(wxBrush(pal.surface));
+			dc.Clear();
+			wxSize sz = GetClientSize();
+			if (hover) {
+				dc.SetPen(*wxTRANSPARENT_PEN);
+				dc.SetBrush(wxBrush(pal.surface2));
+				dc.DrawRoundedRectangle(FromDIP(6), FromDIP(4), sz.x - FromDIP(12), sz.y - FromDIP(8), FromDIP(6));
+			}
+			auto draw = [&](const char *id, int x) {
+				wxBitmapBundle ic = icons::ById(id, 18, pal.text, pal.text2);
+				if (!ic.IsOk()) return;
+				wxBitmap bmp = ic.GetBitmapFor(this);
+				if (bmp.IsOk()) dc.DrawBitmap(bmp, x, (sz.y - bmp.GetLogicalHeight()) / 2, true);
+			};
+			if (collapsed) {
+				draw("settings", (sz.x - FromDIP(18)) / 2);
+				return;
+			}
+			draw("settings", FromDIP(14));
+			wxFont f = GetFont();
+			f.SetWeight(wxFONTWEIGHT_SEMIBOLD);
+			dc.SetFont(f);
+			dc.SetTextForeground(pal.text);
+			wxString label = _("Settings");
+			wxSize ts = dc.GetTextExtent(label);
+			dc.DrawText(label, FromDIP(14 + 18 + 8), (sz.y - ts.y) / 2);
+			draw(open ? "chevron-up" : "chevron-down", sz.x - FromDIP(14 + 18));
+		}
+	};
+
+	void Apply() {
+		bool open = Open() && !collapsed;
+		head->open = open;
+		body->Show(open);
+		if (open) license->ShowState(false);
+		head->Refresh();
+		Relayout();
+	}
+
+	/// Grava uma chave do tensho_global.conf (preservando as outras linhas) e recarrega os scripts.
+	void Set(std::string_view key, const char *value) {
+		if (!WriteConf(ConfSet(ReadConf(), key, value))) {
+			license->ShowState(true, _("Could not write the license file."));
+			return;
+		}
+		Diag(std::string("config ") + std::string(key) + "=" + value);
+		if (on_changed) on_changed();
+	}
+
+	Head *head = nullptr;
+	wxPanel *body = nullptr;
+	wxStaticText *lang_label = nullptr, *scripts_title = nullptr;
+	wxChoice *lang = nullptr;
+	wxCheckBox *alpha = nullptr, *update = nullptr;
+	skin::GhostButton *prefs = nullptr;
+	bool collapsed = false;
+	agi::signal::Connection open_conn;
+};
+
 class Panel;
 std::map<agi::Context *, Panel *> g_panels;
 
@@ -588,21 +796,29 @@ public:
 		SetBackgroundStyle(wxBG_STYLE_PAINT);
 		header = new Header(this);
 		list = new SideList(this);
-		license = new LicenseBox(this);
+		settings = new SettingsBox(this);
+		license = settings->license;
 		list->focus_fallback = ctx->subsGrid;
 		sizer = new wxBoxSizer(wxVERTICAL);
 		sizer->Add(header, 0, wxEXPAND);
 		sizer->Add(list, 1, wxEXPAND);
-		sizer->Add(license, 0, wxEXPAND);
+		sizer->Add(settings, 0, wxEXPAND);
 		SetSizer(sizer);
 
 		header->on_toggle = [this] { ToggleCollapsed(this->ctx); };
 		list->on_activate = [this](int r) { Activate(r); };
 		list->on_context = [this](int r, wxPoint p) { ContextMenu(r, p); };
-		license->on_changed = [this] {
-			Rebuild();
-			// o loader guarda a chave na memória: recarregar os scripts o faz ler o arquivo de novo
+		auto reload = [] {
+			// o loader guarda a configuração na memória: recarregar os scripts o faz ler o arquivo de novo
 			wxTheApp->CallAfter([] { if (config::global_scripts) config::global_scripts->Reload(); });
+		};
+		license->on_changed = [this, reload] { Rebuild(); reload(); };
+		settings->on_changed = reload;
+		settings->on_relayout = [this] { Layout(); Refresh(); };
+		settings->on_expand_panel = [this] { OPT_SET(kCollapsedOpt)->SetBool(false); };
+		settings->on_preferences = [this] {
+			agi::Context *c = this->ctx;
+			wxTheApp->CallAfter([c] { try { cmd::call("app/options", c); } catch (agi::Exception const&) { } });
 		};
 
 		fav_conn = OPT_SUB(kFavoritesOpt, [this](agi::OptionValue const&) { ScheduleRebuild(); });
@@ -660,8 +876,7 @@ public:
 
 	void ShowLicense() {
 		if (Collapsed()) OPT_SET(kCollapsedOpt)->SetBool(false);
-		license->ShowState(false, _("Enter your license key to unlock this tool."));
-		license->edit->SetFocus();
+		settings->FocusKey(_("Enter your license key to unlock this tool."));
 	}
 
 	/// Troca a ordem na lista guardada (que pode ter ids sem comando): `id` passa para o lugar do vizinho visível.
@@ -736,12 +951,12 @@ public:
 					if (!help.IsEmpty()) disp = help;
 				}
 				r.name = disp;
-				if (const char *ic = IconOfId(id)) r.icon = icons::ById(ic, 18, pal.text2);
-				else if (!ToolMacro(id).empty()) r.icon = icons::ById(kGenericIcon, 18, pal.text2);
+				if (const char *ic = IconOfId(id)) r.icon = icons::ById(ic, 18, pal.text, pal.text2);
+				else if (!ToolMacro(id).empty()) r.icon = icons::ById(kGenericIcon, 18, pal.text, pal.text2);
 				else {
 					r.icon = icons::Bundle(id.c_str(), 18);
 					if (!r.icon.IsOk()) { try { r.icon = c->Icon(18); } catch (...) { } }
-					if (!r.icon.IsOk()) r.icon = icons::ById(kGenericIcon, 18, pal.text2);
+					if (!r.icon.IsOk()) r.icon = icons::ById(kGenericIcon, 18, pal.text, pal.text2);
 				}
 			}
 			catch (agi::Exception const&) { r.name = wxString::FromUTF8(id); }
@@ -782,7 +997,7 @@ public:
 		list->collapsed = c;
 		header->collapsed = c;
 		header->UpdateTip();
-		sizer->Show(license, !c);
+		settings->SetCollapsed(c);
 		int extra = theme::Modern() ? 14 : 0;
 		SetMinSize(wxSize(FromDIP((c ? kCollapsedWidth : kExpandedWidth) - extra), -1));
 		Rebuild();
@@ -792,7 +1007,7 @@ public:
 	}
 
 	void OnTheme() {
-		license->ApplyTheme();
+		settings->ApplyTheme();
 		SetBackgroundColour(theme::Ui().surface);
 		int extra = theme::Modern() ? 14 : 0;
 		SetMinSize(wxSize(FromDIP((Collapsed() ? kCollapsedWidth : kExpandedWidth) - extra), -1));
@@ -821,6 +1036,7 @@ public:
 		snprintf(col, sizeof(col), " dark=%d surface=#%02x%02x%02x", theme::IsDark() ? 1 : 0, sf.Red(), sf.Green(), sf.Blue());
 		s += col;
 		std::string key = SavedKey();
+		s += " " + settings->State();
 		s += " chave=" + (key.empty() ? std::string("(nenhuma)") : MaskKey(key)) + " |";
 		for (auto const& row : list->Rows()) {
 			if (row.header) s += " [" + std::string(row.text.utf8_str()) + "]";
@@ -850,6 +1066,7 @@ public:
 	void TestText(std::string const& t) { license->edit->SetValue(wxString::FromUTF8(t)); }
 	void TestSave() { license->Save(); }
 	void TestRemove() { license->Remove(); }
+	SettingsBox *Settings() const { return settings; }
 
 private:
 	agi::Context *ctx;
@@ -858,6 +1075,7 @@ private:
 	wxBoxSizer *sizer = nullptr;
 	Header *header = nullptr;
 	SideList *list = nullptr;
+	SettingsBox *settings = nullptr;
 	LicenseBox *license = nullptr;
 	Sections layout;
 	bool rebuild_pending = false;
@@ -916,6 +1134,10 @@ bool TestCommand(agi::Context *context, std::string const& line) {
 	else if (starts("text ")) p->TestText(rest.substr(5));
 	else if (rest == "save") p->TestSave();
 	else if (rest == "remove") p->TestRemove();
+	else if (rest == "settings") OPT_SET(kSettingsOpenOpt)->SetBool(!OptBool(kSettingsOpenOpt, false));
+	else if (starts("lang ")) p->Settings()->TestLang(rest.substr(5));
+	else if (starts("alpha ")) p->Settings()->TestAlpha(rest.substr(6) == "true");
+	else if (starts("update ")) p->Settings()->TestUpdate(rest.substr(7) == "true");
 	else if (rest == "collapse") ToggleCollapsed(context);
 	else if (rest == "toggle") ToggleVisible(context);
 	else if (starts("fkey ")) RunFavorite(context, atoi(rest.c_str() + 5));

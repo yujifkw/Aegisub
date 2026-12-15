@@ -246,3 +246,16 @@ TEST(tensho_ui, default_ok_cancel_buttons_return_empty_label_for_ok) {
 	EXPECT_FALSE(r.cancelled);
 	EXPECT_EQ(m.buttons[r.button].label, "");
 }
+
+TEST(tensho_ui, model_to_json_carries_the_layout_id_only_when_given) {
+	Model m = SampleModel();
+	json::Node a, b;
+	ASSERT_TRUE(json::parse(ToJson(m, "Shake", "shake"), a));
+	EXPECT_EQ(a.Str("layout"), "shake");
+	ASSERT_TRUE(json::parse(ToJson(m, "Shake"), b));
+	EXPECT_EQ(b.Get("layout"), nullptr);
+	// o id vira texto JSON seguro
+	json::Node c;
+	ASSERT_TRUE(json::parse(ToJson(m, "", "a\"b"), c));
+	EXPECT_EQ(c.Str("layout"), "a\"b");
+}

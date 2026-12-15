@@ -51,6 +51,7 @@ class AssStyle;
 class SubsTextEditCtrl;
 class TimeEdit;
 class wxButton;
+class wxControl;
 class wxCheckBox;
 class wxRadioButton;
 class wxSizer;
@@ -91,7 +92,7 @@ class SubsEditBox final : public wxPanel {
 	// Box controls
 	wxCheckBox *comment_box;
 	wxComboBox *style_box;
-	wxButton *style_edit_button;
+	wxControl *style_edit_button; // Tensho: wxButton ou botão fantasma
 	Placeholder<wxComboBox> *actor_box;
 	TimeEdit *start_time;
 	TimeEdit *end_time;
@@ -139,9 +140,11 @@ class SubsEditBox final : public wxPanel {
 	wxTextCtrl *MakeMarginCtrl(wxString const& tooltip, int margin, wxString const& commit_msg);
 	TimeEdit *MakeTimeCtrl(wxString const& tooltip, TimeField field);
 	void MakeButton(const char *cmd_name);
-	wxButton *MakeBottomButton(const char *cmd_name);
+	wxControl *MakeBottomButton(const char *cmd_name);
 	wxComboBox *MakeComboBox(wxString const& initial_text, int style, void (SubsEditBox::*handler)(wxCommandEvent&), wxString const& tooltip);
 	wxRadioButton *MakeRadio(wxString const& text, bool start, wxString const& tooltip);
+	/// Tensho (2.6): no visual novo, põe `ctrl` numa moldura plana (tensho/skin.h) e devolve o que vai no sizer
+	wxWindow *Flat(wxWindow *ctrl, bool monospace = false);
 
 	void OnChange(wxStyledTextEvent &event);
 	void OnKeyDown(wxKeyEvent &event);

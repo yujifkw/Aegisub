@@ -115,6 +115,30 @@
         { "command" : "video/zoom/100" },
         { "command" : "video/zoom/200" }
     ],
+    "tensho/dimensions" : [
+        { "submenu" : "tensho/dimensions/zoom", "text" : "&Zoom" },
+        { "submenu" : "tensho/dimensions/aspect", "text" : "Aspect &ratio" },
+        {},
+        { "command" : "tensho/video/proxy" },
+        { "command" : "tensho/video/proxy/revert" }
+    ],
+    "tensho/dimensions/zoom" : [
+        { "command" : "tensho/video/zoom/25" },
+        { "command" : "tensho/video/zoom/50" },
+        { "command" : "tensho/video/zoom/75" },
+        { "command" : "tensho/video/zoom/100" },
+        { "command" : "tensho/video/zoom/125" },
+        { "command" : "tensho/video/zoom/150" },
+        {},
+        { "command" : "tensho/video/zoom/fit" }
+    ],
+    "tensho/dimensions/aspect" : [
+        { "command" : "video/aspect/default" },
+        { "command" : "video/aspect/full" },
+        { "command" : "video/aspect/wide" },
+        { "command" : "video/aspect/cinematic" },
+        { "command" : "video/aspect/custom" }
+    ],
     "main/video/override ar" : [
         { "command" : "video/aspect/default" },
         { "command" : "video/aspect/full" },

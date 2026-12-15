@@ -56,7 +56,7 @@ class Card final : public wxPanel {
 		int g = Gap();
 		dc.SetPen(wxPen(p.border_solid, 1));
 		dc.SetBrush(wxBrush(p.surface));
-		dc.DrawRoundedRectangle(wxRect(g, g, sz.x - 2 * g, sz.y - 2 * g), FromDIP(8));
+		dc.DrawRectangle(wxRect(g, g, sz.x - 2 * g, sz.y - 2 * g));   // 2.6: cartões retos
 	}
 
 public:

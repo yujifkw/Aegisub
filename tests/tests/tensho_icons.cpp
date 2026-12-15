@@ -6,6 +6,7 @@
 #include <util.h>
 
 #include <set>
+#include <string_view>
 #include <string>
 
 using namespace tensho;
@@ -43,4 +44,34 @@ TEST(tensho_icons, svg_uses_theme_colours) {
 TEST(tensho_icons, hex) {
 	EXPECT_EQ("#4c8dff", icons::Hex(0x4c, 0x8d, 0xff));
 	EXPECT_EQ("#4c8dff", icons::StripColor(icons::Strip::Primary, "#4c8dff"));
+}
+
+TEST(tensho_icons, duotone_every_mask_points_to_existing_paths) {
+	for (auto const& d : icons::kDuo) {
+		SCOPED_TRACE(d.id);
+		const char *body = icons::BodyOf(d.id);
+		ASSERT_NE(nullptr, body) << d.id;
+		unsigned paths = 0;
+		for (std::string_view b = body; (b.find("<path")) != std::string_view::npos; b = b.substr(b.find("<path") + 5)) ++paths;
+		EXPECT_EQ(0u, d.mask >> paths) << "mascara acima do ultimo caminho";
+		EXPECT_NE(0u, d.mask);
+	}
+}
+
+TEST(tensho_icons, duotone_paints_only_the_secondary_paths) {
+	// settings: o caminho 1 (miolo) e secundário; o 0 (dentes) fica no traço principal
+	std::string svg = icons::BuildSvg("settings", "#ffffff", "#ffffff", "#8a8a92");
+	auto first = svg.find("<path");
+	auto second = svg.find("<path", first + 1);
+	ASSERT_NE(std::string::npos, second);
+	EXPECT_EQ(std::string::npos, svg.substr(first, second - first).find("stroke-opacity"));
+	EXPECT_NE(std::string::npos, svg.substr(second).find("stroke=\"#8a8a92\" stroke-opacity=\"0.45\""));
+	// sem cor secundária, ou ícone fora da tabela: uma cor só
+	EXPECT_EQ(std::string::npos, icons::BuildSvg("settings", "#ffffff", "#ffffff").find("stroke-opacity"));
+	EXPECT_EQ(std::string::npos, icons::BuildSvg("plus", "#ffffff", "#ffffff", "#8a8a92").find("stroke-opacity"));
+	EXPECT_EQ(0u, icons::SecondaryMask("plus"));
+}
+
+TEST(tensho_icons, duotone_covers_the_most_used_icons) {
+	EXPECT_GE(sizeof(icons::kDuo) / sizeof(icons::kDuo[0]), 40u);
 }

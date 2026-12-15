@@ -4,6 +4,7 @@
 
 #include "preview_panel.h"
 
+#include "dimensions.h"
 #include "palette.h"
 #include "proxy_copy.h"
 #include "sidebar.h"
@@ -1059,6 +1060,7 @@ void PreviewPanel::PollCmdFile() {
 		else if (l == "snapshot") Diag("SNAPSHOT " + Snapshot());
 		else if (sidebar::TestCommand(context, l)) { }
 		else if (proxycopy::TestCommand(context, l)) { }
+		else if (dimensions::TestCommand(context, l)) { }
 		else palette::TestCommand(context, l);
 	}
 }

@@ -1,0 +1,19 @@
+{
+  "match": ["transform", "transformar"],
+  "remember": "rem_transform",
+  "sections": [
+    { "title": { "pt": "Tempo", "en": "Timing" }, "rows": [
+      { "pair": ["t_start", "t_end"], "label": { "pt": "Início → fim", "en": "Start → end" }, "unit": "ms" }
+    ] },
+    { "title": { "pt": "Cores", "en": "Colours" }, "rows": [
+      { "name": "use_c1", "label": { "pt": "Primária (\\1c)", "en": "Primary (\\1c)" }, "reveals": ["c1"] },
+      { "name": "use_c2", "label": { "pt": "Secundária (\\2c)", "en": "Secondary (\\2c)" }, "reveals": ["c2"] },
+      { "name": "use_c3", "label": { "pt": "Borda (\\3c)", "en": "Border (\\3c)" }, "reveals": ["c3"] },
+      { "name": "use_c4", "label": { "pt": "Sombra (\\4c)", "en": "Shadow (\\4c)" }, "reveals": ["c4"] }
+    ] },
+    { "title": { "pt": "Tamanho e alpha", "en": "Size and alpha" }, "rows": [
+      { "name": "use_fs", "label": { "pt": "Tamanho (\\fs)", "en": "Size (\\fs)" }, "reveals": [ { "pair": ["fs_from", "fs_to"], "arrow": true } ] },
+      { "name": "use_alpha", "label": { "pt": "Alpha (\\alpha)", "en": "Alpha (\\alpha)" }, "reveals": [ { "pair": ["alpha_from", "alpha_to"], "arrow": true } ] }
+    ] }
+  ]
+}

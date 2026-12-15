@@ -43,6 +43,8 @@
 #include "video_slider.h"
 #ifdef _WIN32
 #include "tensho/side_selector.h" // Tensho Edition
+#include "tensho/theme.h"
+#include "tensho/ui_mode.h"
 #endif
 
 #include <boost/range/algorithm/binary_search.hpp>
@@ -95,6 +97,16 @@ VideoBox::VideoBox(wxWindow *parent, bool isDetached, agi::Context *context)
 	videoBottomSizer->Add(VideoPosition, wxSizerFlags(1).Center().Border(wxLEFT));
 	videoBottomSizer->Add(VideoSubsPos, wxSizerFlags(1).Center().Border(wxLEFT));
 	videoBottomSizer->Add(zoomBox, wxSizerFlags(0).Center().Border(wxLEFT | wxRIGHT));
+#ifdef _WIN32
+	// Tensho (2.6): no modo Foco, o zoom vai para o menu de dimensões da barra de ferramentas visuais (à esquerda do vídeo)
+	auto update_zoom_box = [zoomBox, videoBottomSizer] {
+		bool show = !(tensho::theme::Modern() && tensho::mode::Focus());
+		if (zoomBox->IsShown() == show) return;
+		zoomBox->Show(show);
+		videoBottomSizer->Layout();
+	};
+	update_zoom_box();
+#endif
 
 	auto VideoSizer = new wxBoxSizer(wxVERTICAL);
 	VideoSizer->Add(topSizer, 1, wxEXPAND, 0);
@@ -113,6 +125,9 @@ VideoBox::VideoBox(wxWindow *parent, bool isDetached, agi::Context *context)
 		context->selectionController->AddSelectionListener(&VideoBox::UpdateTimeBoxes, this),
 		context->videoController->AddSeekListener(&VideoBox::UpdateTimeBoxes, this),
 	});
+#ifdef _WIN32
+	connections.push_back(OPT_SUB("Tensho/UI Mode", [update_zoom_box](agi::OptionValue const&) { update_zoom_box(); }));
+#endif
 }
 
 void VideoBox::UpdateTimeBoxes() {

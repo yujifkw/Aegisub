@@ -24,7 +24,11 @@ bool Focus() {
 
 bool HidesMenuCommand(std::string_view command) { return Focus() && FocusHidesMenuCommand(command); }
 bool HidesSubmenu(std::string_view submenu) { return Focus() && FocusHidesSubmenu(submenu); }
-bool HidesToolbarButton(std::string_view command) { return Focus() && FocusHidesToolbarButton(command); }
+bool HidesToolbarButton(std::string_view command) {
+	// o botão das dimensões do vídeo só existe no Foco (no Clássico o zoom fica na barra de baixo do vídeo)
+	if (command == "tensho/video/dimensions") return !Focus();
+	return Focus() && FocusHidesToolbarButton(command);
+}
 
 void AddPreferencesRow(OptionPage *page, PageSection section) {
 	auto *choice = new wxChoice(section.box, wxID_ANY);

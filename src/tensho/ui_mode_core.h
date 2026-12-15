@@ -46,9 +46,9 @@ inline constexpr std::string_view kFocusHiddenToolbar[] = {
 	"video/zoom/in", "video/zoom/out", "video/jump/start", "video/jump/end", "subtitle/select/visible",
 	"time/snap/scene", "subtitle/attachment", "tool/font_collector", "tool/style/assistant", "tool/resampleres",
 	"tool/time/postprocess", "tool/time/kanji", "grid/tag/cycle_hiding",
-	// áudio: ficam os passos, tocar seleção/linha, parar, lead in/out, confirmar, ir para e as opções de auto
+	// áudio: ficam os passos, tocar seleção/linha, parar, lead in/out, confirmar, ir para, karaokê e as opções de auto
 	"audio/play/selection/before", "audio/play/selection/after", "audio/play/selection/begin",
-	"audio/play/selection/end", "audio/play/to_end", "app/toggle/global_hotkeys", "audio/karaoke",
+	"audio/play/selection/end", "audio/play/to_end", "app/toggle/global_hotkeys",
 	// ferramentas visuais: ficam cruz, mover, girar Z, escala e recorte
 	"video/tool/rotate/xy", "video/tool/perspective", "video/tool/vector_clip", "help/video",
 };

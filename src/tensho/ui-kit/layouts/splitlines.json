@@ -1,0 +1,8 @@
+{
+  "match": ["splitlines", "dividirlinhas"],
+  "sections": [
+    { "title": { "pt": "Dividir", "en": "Split" }, "rows": [
+      { "name": "mode", "label": { "pt": "Dividir por", "en": "Split by" }, "ui": "segmented" }
+    ] }
+  ]
+}

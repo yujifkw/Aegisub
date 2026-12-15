@@ -1,0 +1,10 @@
+{
+  "match": ["fixlines", "fixarlinhas"],
+  "notes": true,
+  "sections": [
+    { "title": { "pt": "Âncora", "en": "Anchor" }, "rows": [
+      { "name": "force_an5", "label": { "pt": "Forçar alinhamento (\\an5)", "en": "Force alignment (\\an5)" } },
+      { "pair": ["target_x", "target_y"], "label": { "pt": "Nova âncora (X, Y)", "en": "New anchor (X, Y)" }, "arrow": false }
+    ] }
+  ]
+}

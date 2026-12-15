@@ -172,6 +172,30 @@ inline std::string ConfRemove(std::string_view content, std::string_view key) {
 	return out;
 }
 
+// ---- Configurações do TenshoScripts (2.6): as mesmas chaves que o loader lê de tensho_global.conf ----
+
+inline constexpr std::string_view kLangConfKey = "lang";               // "pt" | "en" (padrão do loader: "en")
+inline constexpr std::string_view kAlpha100ConfKey = "alpha_100";      // true | false (padrão: false)
+inline constexpr std::string_view kAutoUpdateConfKey = "auto_update";  // true | false (padrão: true)
+
+/// Valor booleano de `key` no loader: "true" liga, "false" desliga; sem a linha (ou outro texto), `fallback`.
+inline bool ConfBool(std::string_view content, std::string_view key, bool fallback) {
+	auto v = ConfGet(content, key);
+	if (!v) return fallback;
+	std::string t = Trim(*v);
+	if (t == "true") return true;
+	if (t == "false") return false;
+	return fallback;
+}
+
+/// Idioma do loader: "pt" ou "en" (qualquer outra coisa ou ausência é "en", como no loader).
+inline std::string ConfLang(std::string_view content) {
+	auto v = ConfGet(content, kLangConfKey);
+	return v && Trim(*v) == "pt" ? "pt" : "en";
+}
+
+inline const char *BoolText(bool b) { return b ? "true" : "false"; }
+
 // ---- seções ----
 
 struct Sections {

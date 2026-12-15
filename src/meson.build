@@ -207,6 +207,7 @@ elif host_machine.system() == 'windows'
     aegisub_src += files(
         'tensho/card.cpp',
         'tensho/config_migrate.cpp',
+        'tensho/dimensions.cpp',
         'tensho/icons.cpp',
         'tensho/lua_ui.cpp',
         'tensho/modern.cpp',
@@ -216,6 +217,7 @@ elif host_machine.system() == 'windows'
         'tensho/preview_service.cpp',
         'tensho/proxy_copy.cpp',
         'tensho/side_selector.cpp',
+        'tensho/skin.cpp',
         'tensho/sidebar.cpp',
         'tensho/tensho_commands.cpp',
         'tensho/theme.cpp',

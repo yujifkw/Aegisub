@@ -7867,3 +7867,45 @@ msgstr "Usando cópia em 1080p de %s"
 
 msgid "Back to the original video: %s"
 msgstr "Voltou ao vídeo original: %s"
+
+msgid "Settings"
+msgstr "Configurações"
+
+msgid "Alpha as 0 to 100%"
+msgstr "Alpha de 0 a 100%"
+
+msgid "Update automatically"
+msgstr "Atualizar automaticamente"
+
+msgid "Used by the TenshoScripts loader outside of the Edition; here the Mod updates itself."
+msgstr "Vale para o loader do TenshoScripts fora do Edition; aqui o Mod se atualiza sozinho."
+
+msgid "Aegisub preferences..."
+msgstr "Preferências do Aegisub..."
+
+msgid "Video dimensions..."
+msgstr "Dimensões do vídeo..."
+
+msgid "Video dimensions"
+msgstr "Dimensões do vídeo"
+
+msgid "Zoom, aspect ratio and the 1080p copy of the video"
+msgstr "Zoom, proporção e a cópia em 1080p do vídeo"
+
+msgid "Set zoom to %d%%"
+msgstr "Definir zoom para %d%%"
+
+msgid "&Fit to window"
+msgstr "&Ajustar à janela"
+
+msgid "Fit to window"
+msgstr "Ajustar à janela"
+
+msgid "Picks the largest zoom that keeps the whole video visible in the main window"
+msgstr "Escolhe o maior zoom em que o vídeo inteiro cabe na janela principal"
+
+msgid "&Zoom"
+msgstr "&Zoom"
+
+msgid "Aspect &ratio"
+msgstr "&Proporção"

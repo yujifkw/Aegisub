@@ -1,0 +1,19 @@
+{
+  "match": ["fadeworks"],
+  "remember": "rem",
+  "sections": [
+    { "title": { "pt": "Tempo", "en": "Timing" }, "rows": [
+      { "name": "fadein", "label": { "pt": "Entrada (fade in)", "en": "Fade in" }, "unit": "ms" },
+      { "name": "fadeout", "label": { "pt": "Saída (fade out)", "en": "Fade out" }, "unit": "ms" }
+    ] },
+    { "title": { "pt": "Cor", "en": "Colour" }, "rows": [
+      { "name": "crl", "label": { "pt": "Cor de partida", "en": "Start colour" }, "reveals": ["c1"] },
+      { "name": "clr", "label": { "pt": "Cor de chegada", "en": "End colour" }, "reveals": ["c2"] },
+      { "name": "alf", "label": { "pt": "Usar alpha/cor (\\alpha e \\t)", "en": "Use alpha/colour (\\alpha and \\t)" } }
+    ] },
+    { "title": { "pt": "Por letra", "en": "By letter" }, "rows": [
+      { "name": "letterfade", "label": { "pt": "Intervalo entre letras", "en": "Delay between letters" }, "unit": "ms" },
+      { "name": "byletter_dir", "label": { "pt": "Direção", "en": "Direction" }, "ui": "segmented" }
+    ] }
+  ]
+}

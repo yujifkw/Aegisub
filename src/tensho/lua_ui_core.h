@@ -83,9 +83,9 @@ inline void ColorParts(std::string const& s, std::string &hex, int &alpha) {
 }
 
 /// Estado do diálogo como JSON para o kit (kit.js). Limites infinitos viram null.
-inline std::string ToJson(Model const& m, std::string const& title) {
+inline std::string ToJson(Model const& m, std::string const& title, std::string const& layout = {}) {
 	using json::quote;
-	std::string o = "{\"title\":" + quote(title) + ",\"controls\":[";
+	std::string o = "{\"title\":" + quote(title) + (layout.empty() ? "" : ",\"layout\":" + quote(layout)) + ",\"controls\":[";
 	bool first = true;
 	for (auto const& c : m.controls) {
 		if (!first) o += ',';

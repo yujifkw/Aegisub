@@ -39,6 +39,7 @@
 #include "tensho/ui_mode.h" // Tensho: modo Foco/Clássico
 #ifdef _WIN32
 #include "tensho/icons.h" // Tensho: ícones de linha fina, cores do tema
+#include "tensho/skin.h"
 #include "tensho/theme.h"
 #endif
 
@@ -80,6 +81,12 @@ namespace {
 		agi::signal::Connection mode_slot;
 		int theme_listener = 0;
 		std::vector<char> tensho_active;
+
+		/// Tensho: botões da barra sem contorno, com hover/ligado suaves (tensho/skin.cpp)
+		bool MSWOnNotify(int idCtrl, WXLPARAM lParam, WXLPARAM *result) override {
+			if (tensho::skin::ToolbarCustomDraw(this, lParam, result)) return true;
+			return wxToolBar::MSWOnNotify(idCtrl, lParam, result);
+		}
 
 		void TenshoInit() {
 			mode_slot = OPT_SUB("Tensho/UI Mode", [this](agi::OptionValue const&) { RegenerateToolbar(); });
