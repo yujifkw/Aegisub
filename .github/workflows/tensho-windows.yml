@@ -1,0 +1,107 @@
+name: Tensho Windows
+
+# Gera o portatil do Aegisub Tensho Edition (Windows MSVC Release).
+# Sem gatilho em push: o repositorio e privado e cada minuto Windows conta em dobro.
+on:
+  workflow_dispatch:
+    inputs:
+      sccache:
+        description: Usar o cache de compilacao sccache
+        type: boolean
+        default: true
+  push:
+    tags: [ 'tensho-v*' ]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows MSVC Release (Tensho)
+    runs-on: windows-latest
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_C_CUSTOM_CACHE_BUSTER: windows-x86_64-msvc
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: '0'
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+
+      - name: Set up sccache
+        if: github.ref_type != 'tag' && (github.event_name != 'workflow_dispatch' || inputs.sccache)
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Setup Meson
+        run: |
+          python -m pip install --upgrade pip setuptools
+          pip install meson
+
+      - name: Find Visual Studio
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw "Could not find a Visual Studio installation" }
+          "VS=$vsPath" >> $env:GITHUB_ENV
+
+      - name: Install dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          choco install ninja innosetup
+
+          # msgfmt, to compile the translations
+          gh release download --repo mlocati/gettext-iconv-windows --pattern 'gettext*-static-64.zip' --output gettext.zip
+          Expand-Archive gettext.zip -DestinationPath gettext
+          "$PWD\gettext\bin" >> $env:GITHUB_PATH
+
+      - name: Configure
+        run: |
+          Import-Module "$env:VS\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $env:VS -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+          meson setup build `
+            -Ddefault_library=static `
+            --force-fallback-for=zlib,harfbuzz,freetype2,fribidi `
+            -Dfallback_nasm=true `
+            -Dfreetype2:harfbuzz=disabled `
+            -Dharfbuzz:freetype=disabled `
+            -Dharfbuzz:cairo=disabled `
+            -Dharfbuzz:glib=disabled `
+            -Dharfbuzz:gobject=disabled `
+            -Dharfbuzz:tests=disabled `
+            -Dharfbuzz:docs=disabled `
+            -Dfribidi:tests=false `
+            -Dfribidi:docs=false `
+            -Dlibass:fontconfig=disabled `
+            -Denable_update_checker=false `
+            "-Dcredit=Tensho Edition" `
+            -Dbuildtype=release
+
+      - name: Build
+        run: |
+          Import-Module "$env:VS\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $env:VS -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+          meson compile -C build
+
+      - name: Run test
+        run: |
+          Import-Module "$env:VS\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $env:VS -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+          meson test -C build --verbose --suite Aegisub
+
+      # win-installer baixa as dependencias do pacote (DependencyControl, VSFilter, dicionarios)
+      - name: Generate Windows portable
+        run: |
+          Import-Module "$env:VS\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $env:VS -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+          meson compile win-installer -C build
+          cd build && ninja win-portable
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Tensho Windows MSVC Release - portable
+          path: build/Aegisub-*-portable.zip
+          if-no-files-found: error
