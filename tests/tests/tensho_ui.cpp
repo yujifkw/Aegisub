@@ -1,0 +1,248 @@
+// Tensho Edition: testes da parte pura da API Lua tensho.ui (src/tensho/lua_ui_core.h, json_tree.h).
+
+#include "../../src/tensho/lua_ui_core.h"
+
+#include <main.h>
+
+using namespace tensho;
+using namespace tensho::luaui;
+
+namespace {
+Control Make(const char *cls, const char *name) {
+	Control c;
+	c.cls = cls;
+	c.name = name;
+	return c;
+}
+
+Model SampleModel() {
+	Model m;
+	Control title = Make("label", "");
+	title.label = "Shake";
+	title.w = 4;
+	m.controls.push_back(title);
+
+	Control chk = Make("checkbox", "rem");
+	chk.label = "Remember";
+	chk.flag = true;
+	chk.y = 1;
+	m.controls.push_back(chk);
+
+	Control i = Make("intedit", "amp");
+	i.value = 10;
+	i.min = 0;
+	i.max = 100;
+	i.x = 1;
+	i.y = 2;
+	ApplyDefaults(i, true, true);
+	m.controls.push_back(i);
+
+	Control f = Make("floatedit", "speed");
+	f.value = 1.5;
+	f.step = 0.5;
+	f.x = 2;
+	f.y = 2;
+	ApplyDefaults(f, false, false);
+	m.controls.push_back(f);
+
+	Control d = Make("dropdown", "type");
+	d.text = "Both";
+	d.items = {"Start", "End", "Both"};
+	d.x = 3;
+	d.y = 2;
+	m.controls.push_back(d);
+
+	Control e = Make("edit", "name");
+	e.text = "caf\xC3\xA9 \"x\"";
+	e.hint = "dica";
+	e.y = 3;
+	m.controls.push_back(e);
+
+	Control col = Make("coloralpha", "c1");
+	col.text = "&H80FF8040";   // ASS: alfa 0x80, BGR FF 80 40  =>  RGB #4080FF
+	col.y = 4;
+	m.controls.push_back(col);
+
+	Control col2 = Make("color", "c2");
+	col2.text = "#102030";
+	col2.y = 5;
+	m.controls.push_back(col2);
+
+	m.buttons = {{"Apply", "ok", ""}, {"Back", "", ""}, {"Cancel", "cancel", ""}};
+	return m;
+}
+}
+
+TEST(tensho_ui, json_tree_roundtrip_and_escapes) {
+	json::Node n;
+	ASSERT_TRUE(json::parse(R"({"a":[1,2.5,"x\n\u00e9"],"b":{"c":true,"d":null},"e":"\ud83d\ude00"})", n));
+	EXPECT_EQ(n.Get("a")->items.size(), 3u);
+	EXPECT_EQ(n.Get("a")->items[2].str, "x\n\xC3\xA9");
+	EXPECT_TRUE(n.Get("b")->Flag("c"));
+	EXPECT_EQ(n.Str("e"), "\xF0\x9F\x98\x80");
+	json::Node again;
+	ASSERT_TRUE(json::parse(json::to_string(n), again));
+	EXPECT_EQ(json::to_string(again), json::to_string(n));
+	EXPECT_FALSE(json::parse("{\"a\":", n));
+	EXPECT_FALSE(json::parse("[1,2] x", n));
+}
+
+TEST(tensho_ui, json_numbers_are_integers_when_whole) {
+	EXPECT_EQ(json::number(10), "10");
+	EXPECT_EQ(json::number(-3), "-3");
+	EXPECT_EQ(json::number(1.5), "1.5");
+	EXPECT_EQ(json::number(0.1), "0.1");
+}
+
+TEST(tensho_ui, dialog_defaults_match_aegisub) {
+	Control i = Make("intedit", "x");
+	i.value = 7.9;
+	ApplyDefaults(i, false, false);
+	EXPECT_EQ(i.value, 7.0);
+	EXPECT_EQ(i.min, static_cast<double>(INT_MIN));
+	EXPECT_EQ(i.max, static_cast<double>(INT_MAX));
+	i.min = 5; i.max = 5;                 // min >= max: volta ao padrão
+	ApplyDefaults(i, true, true);
+	EXPECT_EQ(i.max, static_cast<double>(INT_MAX));
+
+	Control f = Make("floatedit", "y");
+	f.step = 0.25;
+	ApplyDefaults(f, false, false);       // com step, sem limites: 0..100
+	EXPECT_EQ(f.min, 0.0);
+	EXPECT_EQ(f.max, 100.0);
+	Control g = Make("floatedit", "z");
+	ApplyDefaults(g, false, false);       // sem step: sem limites
+	EXPECT_EQ(g.min, -DBL_MAX);
+	EXPECT_EQ(g.max, DBL_MAX);
+}
+
+TEST(tensho_ui, model_to_json_has_every_control_and_button) {
+	Model m = SampleModel();
+	std::string out = ToJson(m, "Shake");
+	json::Node n;
+	ASSERT_TRUE(json::parse(out, n));
+	EXPECT_EQ(n.Str("title"), "Shake");
+	auto const *cs = n.Get("controls");
+	ASSERT_NE(cs, nullptr);
+	ASSERT_EQ(cs->items.size(), m.controls.size());
+	EXPECT_EQ(cs->items[0].Str("cls"), "label");
+	EXPECT_EQ(cs->items[0].Num("w"), 4);
+	EXPECT_TRUE(cs->items[1].Flag("value"));
+	EXPECT_EQ(cs->items[2].Num("value"), 10);
+	EXPECT_EQ(cs->items[2].Num("max"), 100);
+	EXPECT_EQ(cs->items[3].Num("step"), 0.5);
+	EXPECT_EQ(cs->items[3].Get("min")->kind, json::Node::Number);    // com step e sem limites: 0..100
+	EXPECT_EQ(cs->items[4].Get("items")->items.size(), 3u);
+	EXPECT_EQ(cs->items[5].Str("value"), "caf\xC3\xA9 \"x\"");
+	EXPECT_EQ(cs->items[5].Str("hint"), "dica");
+	// cores: "#RRGGBB" e alfa cru separado
+	EXPECT_EQ(cs->items[6].Str("value"), "#4080FF");
+	EXPECT_EQ(cs->items[6].Num("alpha"), 0x80);
+	EXPECT_TRUE(cs->items[6].Flag("hasAlpha"));
+	EXPECT_EQ(cs->items[7].Str("value"), "#102030");
+	auto const *bs = n.Get("buttons");
+	ASSERT_EQ(bs->items.size(), 3u);
+	EXPECT_EQ(bs->items[0].Str("id"), "ok");
+	EXPECT_EQ(bs->items[1].Str("id"), "");
+	EXPECT_EQ(bs->items[2].Str("id"), "cancel");
+}
+
+TEST(tensho_ui, unbounded_int_and_float_limits_become_null) {
+	Control i = Make("intedit", "a");
+	ApplyDefaults(i, false, false);
+	Control f = Make("floatedit", "b");
+	ApplyDefaults(f, false, false);
+	Model m;
+	m.controls = {i, f};
+	json::Node n;
+	ASSERT_TRUE(json::parse(ToJson(m, ""), n));
+	auto const& c = n.Get("controls")->items;
+	EXPECT_EQ(c[0].Get("min")->kind, json::Node::Null);
+	EXPECT_EQ(c[0].Get("max")->kind, json::Node::Null);
+	EXPECT_EQ(c[1].Get("min")->kind, json::Node::Null);
+	EXPECT_EQ(c[1].Get("max")->kind, json::Node::Null);
+}
+
+TEST(tensho_ui, result_types_follow_the_auto4_dialog) {
+	Model m = SampleModel();
+	json::Node msg;
+	ASSERT_TRUE(json::parse(R"({"type":"submit","button":0,"values":{
+		"rem":false,"amp":42.9,"speed":2.25,"type":"End","name":"novo","c1":"#112233FF","c2":"#A1B2C3"}})", msg));
+	Result r = ReadResult(m, msg);
+	EXPECT_FALSE(r.cancelled);
+	EXPECT_EQ(r.button, 0);
+	ASSERT_EQ(r.values.size(), m.controls.size());
+	EXPECT_EQ(r.values[0].kind, Out::Nil);                // label = nil
+	EXPECT_EQ(r.values[1].kind, Out::Bool);
+	EXPECT_FALSE(r.values[1].b);
+	EXPECT_EQ(r.values[2].kind, Out::Integer);            // intedit = inteiro (trunca, como o spin)
+	EXPECT_EQ(r.values[2].num, 42);
+	EXPECT_EQ(r.values[3].kind, Out::Number);
+	EXPECT_EQ(r.values[3].num, 2.25);
+	EXPECT_EQ(r.values[4].kind, Out::String);
+	EXPECT_EQ(r.values[4].str, "End");
+	EXPECT_EQ(r.values[5].str, "novo");
+	EXPECT_EQ(r.values[6].str, "#112233FF");               // coloralpha = #RRGGBBAA
+	EXPECT_EQ(r.values[7].str, "#A1B2C3");                 // color = #RRGGBB
+}
+
+TEST(tensho_ui, color_without_alpha_never_returns_alpha_and_bad_values_keep_the_initial_one) {
+	Model m = SampleModel();
+	json::Node msg;
+	ASSERT_TRUE(json::parse(R"({"type":"submit","button":0,"values":{"c2":"#A1B2C3FF","amp":"zzz","c1":"nao"}})", msg));
+	Result r = ReadResult(m, msg);
+	EXPECT_EQ(r.values[7].str, "#A1B2C3");
+	EXPECT_EQ(r.values[2].num, 0);   // texto que não é número num intedit vale 0 (limitado a [0,100])
+	EXPECT_EQ(r.values[6].str, "#4080FF80");               // cor inválida: valor inicial
+}
+
+TEST(tensho_ui, int_and_float_values_are_clamped_to_min_and_max) {
+	Model m = SampleModel();
+	json::Node msg;
+	ASSERT_TRUE(json::parse(R"({"type":"submit","button":0,"values":{"amp":500,"speed":1e9}})", msg));
+	Result r = ReadResult(m, msg);
+	EXPECT_EQ(r.values[2].num, 100);
+	EXPECT_EQ(r.values[3].num, 100);   // floatedit com step: limite padrão 0..100
+}
+
+TEST(tensho_ui, cancel_button_returns_false_and_other_buttons_return_their_label) {
+	Model m = SampleModel();
+	json::Node msg;
+	ASSERT_TRUE(json::parse(R"({"type":"submit","button":2,"values":{}})", msg));
+	Result r = ReadResult(m, msg);
+	EXPECT_TRUE(r.cancelled);
+	EXPECT_EQ(r.button, 2);
+	ASSERT_TRUE(json::parse(R"({"type":"submit","button":1,"values":{}})", msg));
+	r = ReadResult(m, msg);
+	EXPECT_FALSE(r.cancelled);
+	EXPECT_EQ(m.buttons[r.button].label, "Back");
+	// botão fora da lista = sem botão
+	ASSERT_TRUE(json::parse(R"({"type":"submit","button":9,"values":{}})", msg));
+	EXPECT_TRUE(ReadResult(m, msg).cancelled);
+}
+
+TEST(tensho_ui, closing_the_window_returns_false_with_initial_values) {
+	Model m = SampleModel();
+	Result r = CancelledResult(m);
+	EXPECT_TRUE(r.cancelled);
+	EXPECT_EQ(r.button, -1);
+	EXPECT_EQ(r.values[2].num, 10);
+	EXPECT_EQ(r.values[4].str, "Both");
+	json::Node msg;
+	ASSERT_TRUE(json::parse(R"({"type":"cancel"})", msg));
+	EXPECT_TRUE(ReadResult(m, msg).cancelled);
+}
+
+TEST(tensho_ui, default_ok_cancel_buttons_return_empty_label_for_ok) {
+	Model m;
+	m.controls.push_back(Make("edit", "t"));
+	m.buttons = {{"", "ok", "OK"}, {"", "cancel", "Cancel"}};
+	json::Node n, msg;
+	ASSERT_TRUE(json::parse(ToJson(m, ""), n));
+	EXPECT_EQ(n.Get("buttons")->items[0].Str("caption"), "OK");   // texto mostrado
+	EXPECT_EQ(n.Get("buttons")->items[0].Str("label"), "");       // texto devolvido ao Lua, como o Aegisub
+	ASSERT_TRUE(json::parse(R"({"type":"submit","button":0,"values":{"t":"abc"}})", msg));
+	Result r = ReadResult(m, msg);
+	EXPECT_FALSE(r.cancelled);
+	EXPECT_EQ(m.buttons[r.button].label, "");
+}

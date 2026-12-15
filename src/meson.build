@@ -206,12 +206,15 @@ elif host_machine.system() == 'windows'
     deps += [cc.find_library('advapi32', required: true), cc.find_library('version', required: true), cc.find_library('shell32', required: true), cc.find_library('dwmapi', required: true)]
     aegisub_src += files(
         'tensho/card.cpp',
+        'tensho/config_migrate.cpp',
         'tensho/icons.cpp',
+        'tensho/lua_ui.cpp',
         'tensho/modern.cpp',
         'tensho/palette.cpp',
         'tensho/palette_match.cpp',
         'tensho/preview_panel.cpp',
         'tensho/preview_service.cpp',
+        'tensho/proxy_copy.cpp',
         'tensho/side_selector.cpp',
         'tensho/sidebar.cpp',
         'tensho/tensho_commands.cpp',

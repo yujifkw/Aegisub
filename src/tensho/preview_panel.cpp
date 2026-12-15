@@ -5,6 +5,7 @@
 #include "preview_panel.h"
 
 #include "palette.h"
+#include "proxy_copy.h"
 #include "sidebar.h"
 
 #include "json_lite.h"
@@ -201,6 +202,18 @@ std::string HostUrlForPath(std::string const& path) {
 }
 }
 
+std::wstring WebViewUserDataFolder() { return UserDataFolder(); }
+
+std::filesystem::path CompanionExePath() { return CompanionExe(); }
+
+std::wstring WebViewBrowserArgs() {
+	// o vídeo é tocado sem gesto do usuário (o Aegisub manda); sem este argumento o play() é bloqueado
+	std::wstring args = L"--autoplay-policy=no-user-gesture-required";
+	std::string port = EnvVar("TENSHO_PREVIEW_DEBUG_PORT");   // só para os testes de fumaça (CDP)
+	if (!port.empty()) args += L" --remote-debugging-port=" + Widen(port);
+	return args;
+}
+
 /// WebView2: ambiente, controller e a ponte de mensagens.
 struct PreviewPanel::Web {
 	ComPtr<ICoreWebView2Environment> env;
@@ -245,10 +258,7 @@ struct PreviewPanel::Web {
 		host = h;
 		auto flag = alive;
 		auto options = Make<CoreWebView2EnvironmentOptions>();
-		// o vídeo é tocado sem gesto do usuário (o Aegisub manda); sem este argumento o play() é bloqueado
-		std::wstring args = L"--autoplay-policy=no-user-gesture-required";
-		std::string port = EnvVar("TENSHO_PREVIEW_DEBUG_PORT");   // só para os testes de fumaça (CDP)
-		if (!port.empty()) args += L" --remote-debugging-port=" + Widen(port);
+		std::wstring args = WebViewBrowserArgs();
 		options->put_AdditionalBrowserArguments(args.c_str());
 
 		std::wstring data = UserDataFolder();
@@ -1048,6 +1058,7 @@ void PreviewPanel::PollCmdFile() {
 		else if (l == "showvideo") { if (auto *f = dynamic_cast<FrameMain *>(context->parent)) f->SetDisplayMode(1, -1); }
 		else if (l == "snapshot") Diag("SNAPSHOT " + Snapshot());
 		else if (sidebar::TestCommand(context, l)) { }
+		else if (proxycopy::TestCommand(context, l)) { }
 		else palette::TestCommand(context, l);
 	}
 }

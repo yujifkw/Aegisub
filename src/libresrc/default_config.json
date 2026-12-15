@@ -381,9 +381,9 @@
 		},
 		"Character Limit" : 40,
 		"Default Resolution" : {
-			"Auto" : true,
-			"Height" : 720,
-			"Width" : 1280
+			"Auto" : false,
+			"Height" : 1080,
+			"Width" : 1920
 		},
 		"Edit Box" : {
 			"Soft Line Break": false,
@@ -606,6 +606,7 @@
 		"Theme" : "sistema",
 		"Theme Applied" : "",
 		"UI Mode" : "foco",
+		"Config Migrations" : [{"string": "placeholder since empty arrays aren't supported"}],
 		"Favorites" : [
 			{"string" : "automation/lua/TenshoScripts/TenshoScripts/Fadeworks"},
 			{"string" : "automation/lua/TenshoScripts/TenshoScripts/Glitch"},

@@ -74,6 +74,7 @@ struct ProjectProperties {
 	std::string video_file;
 	std::string timecodes_file;
 	std::string keyframes_file;
+	std::string tensho_video_original; ///< Tensho Edition: vídeo original quando o aberto é uma cópia em 1080p (proxy_copy.cpp)
 	std::map<std::string, std::string> automation_settings;
 
 	// UI State

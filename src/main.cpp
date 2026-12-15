@@ -57,6 +57,9 @@
 #include "version.h"
 #ifdef _WIN32
 #include "tensho/theme.h" // Tensho Edition
+#ifdef _WIN32
+#include "tensho/config_migrate.h" // Tensho Edition
+#endif
 #endif
 #include "xdg_desktop_portal_utils.h"
 
@@ -220,6 +223,7 @@ bool AegisubApp::OnInit() {
 #ifdef _WIN32
 	// Tensho Edition: o tema (escuro, claro ou o clássico) decide as cores e o modo escuro dos controles nativos
 	tensho::theme::ApplyInitial();
+	tensho::migrate::Run(); // Tensho Edition: migrações únicas de opções (resolução padrão 1920x1080)
 #endif
 #if defined(__WXMSW__) && wxVERSION_NUMBER >= 3300
 	if (OPT_GET("App/Dark Mode")->GetBool()) {

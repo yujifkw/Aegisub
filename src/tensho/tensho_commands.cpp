@@ -5,6 +5,7 @@
 
 #include "palette.h"
 #include "preview_panel.h"
+#include "proxy_copy.h"
 #include "sidebar.h"
 #include "ui_mode.h"
 
@@ -107,6 +108,28 @@ struct tensho_sidebar_collapse final : public Command {
 	void operator()(agi::Context *c) override { tensho::sidebar::ToggleCollapsed(c); }
 };
 
+struct tensho_video_proxy final : public Command {
+	CMD_NAME("tensho/video/proxy")
+	STR_MENU("Create 1080p copy...")
+	STR_DISP("Create 1080p copy")
+	STR_HELP("Creates a lighter 1080p H.264 copy of the open video, for smoother navigation, and opens it in place of the original")
+	CMD_TYPE(COMMAND_VALIDATE)
+
+	bool Validate(const agi::Context *c) override { return tensho::proxycopy::CanCreate(c); }
+	void operator()(agi::Context *c) override { tensho::proxycopy::Create(c); }
+};
+
+struct tensho_video_proxy_revert final : public Command {
+	CMD_NAME("tensho/video/proxy/revert")
+	STR_MENU("Back to the original video")
+	STR_DISP("Back to the original video")
+	STR_HELP("Opens the original video again, in place of the 1080p copy")
+	CMD_TYPE(COMMAND_VALIDATE)
+
+	bool Validate(const agi::Context *c) override { return tensho::proxycopy::CanRevert(c); }
+	void operator()(agi::Context *c) override { tensho::proxycopy::Revert(c); }
+};
+
 /// tensho/favorite/1..9: executa a N-esima favorita (Tensho/Favorites), a mesma que o painel lateral mostra com "Alt N".
 struct tensho_favorite final : public Command {
 	explicit tensho_favorite(int n) : n(n), id("tensho/favorite/" + std::to_string(n)) { }
@@ -132,6 +155,8 @@ void init_tensho() {
 	reg(std::make_unique<tensho_palette>());
 	reg(std::make_unique<tensho_sidebar_toggle>());
 	reg(std::make_unique<tensho_sidebar_collapse>());
+	reg(std::make_unique<tensho_video_proxy>());
+	reg(std::make_unique<tensho_video_proxy_revert>());
 	for (int n = 1; n <= 9; ++n) reg(std::make_unique<tensho_favorite>(n));
 }
 

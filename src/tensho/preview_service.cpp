@@ -37,7 +37,15 @@ struct ConvReq {
 struct ProxyReq {
 	uint64_t id = 0;
 	std::string video;
+	int height = 0;
 	std::function<void(PreviewService::ProxyResult const&)> cb;
+	bool sent = false;
+};
+
+struct ProbeReq {
+	uint64_t id = 0;
+	std::string video;
+	std::function<void(PreviewService::ProbeResult const&)> cb;
 	bool sent = false;
 };
 }
@@ -52,6 +60,8 @@ struct PreviewService::Impl {
 	std::optional<ConvReq> pending_convert;   ///< ainda não enviada (só a mais nova)
 	std::optional<ConvReq> inflight_convert;  ///< enviada, esperando resposta
 	std::deque<ProxyReq> proxies;             ///< enviados ou não
+	std::deque<ProbeReq> probes;              ///< enviados ou não
+	std::vector<uint64_t> cancels;            ///< proxies a cancelar (ainda não enviados ao serviço)
 	uint64_t next_id = 1;
 	uint64_t latest_convert_id = 0;
 
@@ -89,6 +99,12 @@ struct PreviewService::Impl {
 			Post([cb = p.cb, r] { cb(r); });
 		}
 		proxies.clear();
+		for (auto &p : probes) {
+			PreviewService::ProbeResult r;
+			r.error = msg;
+			Post([cb = p.cb, r] { cb(r); });
+		}
+		probes.clear();
 	}
 
 	void CloseHandles() {
@@ -245,10 +261,28 @@ void PreviewService::Impl::HandleLine(std::string const& line) {
 		return;
 	}
 
+	for (auto it = probes.begin(); it != probes.end(); ++it) {
+		if (it->id != id) continue;
+		PreviewService::ProbeResult r;
+		if (auto c = o.find("codec"); c != o.end()) {
+			r.ok = true;
+			r.codec = c->second.str;
+			if (auto w = o.find("width"); w != o.end()) r.width = static_cast<int>(w->second.num);
+			if (auto hh = o.find("height"); hh != o.end()) r.height = static_cast<int>(hh->second.num);
+		}
+		else if (auto e = o.find("error"); e != o.end()) r.error = e->second.str;
+		else r.error = "resposta sem codec";
+		Post([cb = it->cb, r] { cb(r); });
+		probes.erase(it);
+		return;
+	}
+
 	for (auto it = proxies.begin(); it != proxies.end(); ++it) {
 		if (it->id != id) continue;
 		PreviewService::ProxyResult r;
+		if (o.find("cancel") != o.end() && o.find("cancelled") == o.end()) return;   // confirmação do pedido de cancelar (a resposta de verdade é "cancelled")
 		if (auto p = o.find("progress"); p != o.end()) r.progress = p->second.num;
+		else if (o.find("cancelled") != o.end()) { r.done = true; r.cancelled = true; }
 		else {
 			r.done = true;
 			if (auto path = o.find("path"); path != o.end()) { r.ok = true; r.path = path->second.str; }
@@ -264,7 +298,9 @@ void PreviewService::Impl::PumpLoop() {
 	std::unique_lock lk(m);
 	while (!quit) {
 		cv.wait(lk, [&] {
-			return quit || pending_convert || std::any_of(proxies.begin(), proxies.end(), [](ProxyReq const& p) { return !p.sent; });
+			return quit || pending_convert || !cancels.empty()
+				|| std::any_of(proxies.begin(), proxies.end(), [](ProxyReq const& p) { return !p.sent; })
+				|| std::any_of(probes.begin(), probes.end(), [](ProbeReq const& p) { return !p.sent; });
 		});
 		if (quit) break;
 
@@ -295,8 +331,17 @@ void PreviewService::Impl::PumpLoop() {
 		for (auto &p : proxies) {
 			if (p.sent) continue;
 			p.sent = true;
-			out += "{\"id\":" + std::to_string(p.id) + ",\"op\":\"proxy\",\"video\":" + json::quote(p.video) + "}\n";
+			out += "{\"id\":" + std::to_string(p.id) + ",\"op\":\"proxy\",\"video\":" + json::quote(p.video) +
+			       (p.height > 0 ? ",\"height\":" + std::to_string(p.height) : std::string()) + "}\n";
 		}
+		for (auto &p : probes) {
+			if (p.sent) continue;
+			p.sent = true;
+			out += "{\"id\":" + std::to_string(p.id) + ",\"op\":\"probe\",\"video\":" + json::quote(p.video) + "}\n";
+		}
+		for (uint64_t target : cancels)
+			out += "{\"id\":" + std::to_string(next_id++) + ",\"op\":\"cancel\",\"target\":" + std::to_string(target) + "}\n";
+		cancels.clear();
 
 		HANDLE w = in_w;
 		lk.unlock();
@@ -349,14 +394,37 @@ void PreviewService::Convert(std::string ass, std::function<void(ConvertResult c
 	impl->cv.notify_all();
 }
 
-void PreviewService::Proxy(std::string video, std::function<void(ProxyResult const&)> on_result) {
+uint64_t PreviewService::Proxy(std::string video, std::function<void(ProxyResult const&)> on_result, int height) {
+	uint64_t id;
 	{
 		std::lock_guard lk(impl->m);
 		ProxyReq req;
+		req.id = id = impl->next_id++;
+		req.video = std::move(video);
+		req.height = height;
+		req.cb = std::move(on_result);
+		impl->proxies.push_back(std::move(req));
+	}
+	impl->cv.notify_all();
+	return id;
+}
+
+void PreviewService::CancelProxy(uint64_t id) {
+	{
+		std::lock_guard lk(impl->m);
+		impl->cancels.push_back(id);
+	}
+	impl->cv.notify_all();
+}
+
+void PreviewService::Probe(std::string video, std::function<void(ProbeResult const&)> on_result) {
+	{
+		std::lock_guard lk(impl->m);
+		ProbeReq req;
 		req.id = impl->next_id++;
 		req.video = std::move(video);
 		req.cb = std::move(on_result);
-		impl->proxies.push_back(std::move(req));
+		impl->probes.push_back(std::move(req));
 	}
 	impl->cv.notify_all();
 }

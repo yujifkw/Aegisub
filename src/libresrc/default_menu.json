@@ -84,6 +84,8 @@
         { "recent" : "Video" },
         { "command" : "video/open/dummy" },
         { "command" : "video/details" },
+        { "command" : "tensho/video/proxy" },
+        { "command" : "tensho/video/proxy/revert" },
         {},
         { "command" : "timecode/open" },
         { "command" : "timecode/save" },

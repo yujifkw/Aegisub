@@ -5,6 +5,7 @@
 
 #include "card.h"
 #include "icons.h"
+#include "lua_ui.h"
 #include "theme.h"
 
 #include "auto4_base.h"
@@ -642,8 +643,11 @@ public:
 		agi::Context *c = ctx;
 		Diag("executa " + id);
 		wxTheApp->CallAfter([c, id, back] {
+			// a macro roda dentro do cmd::call: as ferramentas do TenshoScripts leem a origem por tensho.ui.launched_from()
+			luaui::SetLaunchedFromPanel(true);
 			try { cmd::call(id, c); }
 			catch (agi::Exception const&) { }
+			luaui::SetLaunchedFromPanel(false);
 			if (back && back->IsShownOnScreen()) back->SetFocus();
 		});
 	}

@@ -56,6 +56,9 @@
 #include "video_frame.h"
 #include "utils.h"
 #include "version.h"
+#ifdef _WIN32
+#include "tensho/lua_ui.h" // Tensho Edition
+#endif
 
 #include <libaegisub/dispatch.h>
 #include <libaegisub/lua/ffi.h>
@@ -715,6 +718,12 @@ namespace {
 		// store aegisub table to globals
 		lua_settable(L, LUA_GLOBALSINDEX);
 		stackcheck.check_stack(0);
+
+#ifdef _WIN32
+		// Tensho Edition: tabela global `tensho` (tensho.ui.display/open/launched_from), ver tensho/lua_ui.h
+		tensho::luaui::Register(L);
+		stackcheck.check_stack(0);
+#endif
 
 		// load user script
 		if (!LoadFile(L, GetFilename())) {

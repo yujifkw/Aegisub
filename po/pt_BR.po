@@ -7831,3 +7831,39 @@ msgstr "Não foi possível gravar o arquivo da licença."
 
 msgid "Enter your license key to unlock this tool."
 msgstr "Digite sua chave de licença para liberar esta ferramenta."
+
+msgid "Create 1080p copy..."
+msgstr "Criar cópia em 1080p..."
+
+msgid "Create 1080p copy"
+msgstr "Criar cópia em 1080p"
+
+msgid "Creates a lighter 1080p H.264 copy of the open video, for smoother navigation, and opens it in place of the original"
+msgstr "Cria uma cópia H.264 em 1080p, mais leve, do vídeo aberto (navegação mais fluida) e a abre no lugar do original"
+
+msgid "Back to the original video"
+msgstr "Voltar ao vídeo original"
+
+msgid "Opens the original video again, in place of the 1080p copy"
+msgstr "Abre o vídeo original de novo, no lugar da cópia em 1080p"
+
+msgid "Analyzing the video..."
+msgstr "Analisando o vídeo..."
+
+msgid "Encoding the copy..."
+msgstr "Gerando a cópia..."
+
+msgid "Encoding the copy... %d%%"
+msgstr "Gerando a cópia... %d%%"
+
+msgid "This video is already 1080p or smaller and uses a light codec (H.264), so a copy is not needed."
+msgstr "Este vídeo já tem 1080p ou menos e usa um codec leve (H.264); não precisa de cópia."
+
+msgid "Could not create the 1080p copy:"
+msgstr "Não foi possível criar a cópia em 1080p:"
+
+msgid "Using 1080p copy of %s"
+msgstr "Usando cópia em 1080p de %s"
+
+msgid "Back to the original video: %s"
+msgstr "Voltou ao vídeo original: %s"

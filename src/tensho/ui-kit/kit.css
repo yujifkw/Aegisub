@@ -1,0 +1,70 @@
+/* Tensho Edition: kit visual das janelas das ferramentas (tensho.ui). As cores vêm do tema do Aegisub:
+   kit.js grava --window, --surface, --surface2, --text, --text2, --border, --accent e --on-accent no :root. */
+:root {
+  color-scheme: dark;
+  --window: #1f1f23; --surface: #26262b; --surface2: #2e2e34; --text: #ececf0; --text2: #a0a0aa;
+  --border: rgba(255,255,255,.12); --accent: #6d8dff; --on-accent: #fff;
+  --radius: 8px; --field-h: 30px; --gap: 10px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--window); color: var(--text); overflow: hidden;
+  font: 13px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; }
+.dlg { display: flex; flex-direction: column; height: 100vh; }
+html.measuring, html.measuring body { height: auto; }
+html.measuring .dlg { height: auto; width: max-content; min-width: 340px; }
+.form { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 18px 20px 14px; }
+.grid { display: grid; column-gap: 12px; row-gap: var(--gap); align-items: center; }
+.footer { flex: 0 0 auto; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 12px 20px;
+  border-top: 1px solid var(--border); background: var(--surface); }
+
+.lbl { color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; min-width: 0; }
+.lbl.title { font-size: 15px; font-weight: 600; padding-bottom: 4px; }
+.lbl.spacer { height: 2px; }
+.lbl.note { color: var(--text2); }
+
+input[type=text], textarea, select, .num, .swatch {
+  background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius);
+  font: inherit; width: 100%; min-width: 0; outline: none; user-select: text;
+}
+input[type=text], select, .swatch, .num { height: var(--field-h); }
+input[type=text], textarea { padding: 0 10px; }
+textarea { padding: 6px 10px; resize: vertical; line-height: 1.4; min-height: var(--field-h); }
+input[type=text]:focus, textarea:focus, select:focus, .num:focus-within, .swatch:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+input[type=text]:hover, textarea:hover, select:hover, .num:hover, .swatch:hover { border-color: color-mix(in srgb, var(--text2) 55%, transparent); }
+input[type=text]:focus:hover, textarea:focus:hover, select:focus:hover, .num:focus-within:hover { border-color: var(--accent); }
+
+select { appearance: none; padding: 0 28px 0 10px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6l6-6'/></svg>");
+  background-repeat: no-repeat; background-position: right 9px center; }
+select option { background: var(--surface2); color: var(--text); }
+
+.num { display: flex; align-items: stretch; overflow: hidden; }
+.num input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; box-shadow: none !important; height: 100%; }
+.num .arrows { display: flex; flex-direction: column; width: 22px; border-left: 1px solid var(--border); }
+.num .arrows button { flex: 1 1 50%; border: 0; padding: 0; background: transparent; color: var(--text2); cursor: pointer; display: grid; place-items: center; }
+.num .arrows button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.num .arrows button + button { border-top: 1px solid var(--border); }
+.num .arrows svg { width: 10px; height: 10px; pointer-events: none; }
+
+.sw { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; }
+.sw input { position: absolute; opacity: 0; pointer-events: none; }
+.sw .track { flex: 0 0 auto; width: 34px; height: 20px; border-radius: 10px; background: var(--surface2); border: 1px solid var(--border);
+  position: relative; transition: background .12s, border-color .12s; }
+.sw .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text2); transition: transform .12s, background .12s; }
+.sw input:checked + .track { background: var(--accent); border-color: var(--accent); }
+.sw input:checked + .track::after { transform: translateX(14px); background: var(--on-accent); }
+.sw input:focus-visible + .track { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.sw .txt { overflow-wrap: anywhere; min-width: 0; }
+
+.swatch { display: flex; align-items: center; gap: 8px; padding: 0 8px; cursor: pointer; text-align: left; }
+.swatch .chip { flex: 0 0 auto; width: 34px; height: 16px; border-radius: 4px; border: 1px solid var(--border); position: relative; overflow: hidden;
+  background: repeating-conic-gradient(#8885 0% 25%, #0000 0% 50%) 50% / 8px 8px; }
+.swatch .chip i { position: absolute; inset: 0; }
+.swatch .hex { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; color: var(--text2); }
+
+button.btn { height: 32px; padding: 0 16px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--text);
+  font: inherit; cursor: pointer; }
+button.btn:hover { background: var(--surface2); }
+button.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.btn.primary:hover { filter: brightness(1.08); background: var(--accent); }

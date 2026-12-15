@@ -10,6 +10,7 @@
 #include <libaegisub/signal.h>
 
 #include <chrono>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -24,6 +25,13 @@ class AsyncVideoProvider;
 namespace tensho {
 
 class PreviewService;
+
+/// Pasta de dados e argumentos do WebView2: as janelas das ferramentas (lua_ui.cpp) usam os mesmos do painel
+/// Preview, porque o WebView2 exige opções iguais para ambientes que compartilham a pasta.
+std::wstring WebViewUserDataFolder();
+std::wstring WebViewBrowserArgs();
+/// TenshoPreview.exe (o companion), do jeito que o painel o acha.
+std::filesystem::path CompanionExePath();
 
 /// Onde o preview aparece (opção Tensho/Preview/Mode: "alternado", "lado a lado", "solto").
 enum class PreviewMode { Alternate, Side, Float };
