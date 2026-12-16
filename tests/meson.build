@@ -43,6 +43,7 @@ tests_src = [
     'tests/split.cpp',
     'tests/syntax_highlight.cpp',
     'tests/thesaurus.cpp',
+    'tests/tensho_hotkey.cpp',
     'tests/tensho_icons.cpp',
     'tests/tensho_mode.cpp',
     'tests/tensho_palette.cpp',

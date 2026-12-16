@@ -24,6 +24,7 @@
 #include <libaegisub/path.h>
 
 #include "tensho/sidebar_core.h" // Tensho: migracao tensho-2
+#include "tensho/hotkey_core.h" // Tensho: migracao tensho-3
 
 #include <boost/range/algorithm/find.hpp>
 #include <boost/range/iterator_range.hpp>
@@ -136,6 +137,15 @@ namespace {
 		catch (agi::Exception const&) { }
 	}
 
+	// Tensho (2.7): o padrao do fork tinha Enter -> grid/fold/toggle no contexto "Subtitle Grid", que engolia o Enter
+	// da grade (fechava a pasta em vez de confirmar e ir para a proxima linha, audio/commit). Troca so esse par exato
+	// por Ctrl-Enter; ver tensho/hotkey_core.h.
+	void migrate_tensho_3() {
+		auto hk_map = hotkey::inst->GetHotkeyMap();
+		if (tensho::hotkey_migrate::MigrateGridEnter(hk_map) > 0)
+			hotkey::inst->SetHotkeyMap(std::move(hk_map));
+	}
+
 }
 
 namespace hotkey {
@@ -198,6 +208,12 @@ void init() {
 	if (boost::find(migrations, "tensho-2") == end(migrations)) {
 		migrate_tensho_2();
 		migrations.emplace_back("tensho-2");
+	}
+
+	// Tensho: ver migrate_tensho_3
+	if (boost::find(migrations, "tensho-3") == end(migrations)) {
+		migrate_tensho_3();
+		migrations.emplace_back("tensho-3");
 	}
 
 	OPT_SET("App/Hotkey Migrations")->SetListString(std::move(migrations));

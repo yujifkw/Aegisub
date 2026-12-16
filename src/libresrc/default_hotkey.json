@@ -270,7 +270,7 @@
 			"Ctrl-A"
 		],
 		"grid/fold/toggle" : [
-			"Enter"
+			"Ctrl-Enter"
 		],
 		"video/frame/next" : [
 			"Right"
