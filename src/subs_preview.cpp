@@ -45,6 +45,47 @@
 #include <wx/dcclient.h>
 #include <wx/msgdlg.h>
 
+namespace {
+
+std::string AddKaraokePreviewDelay(std::string text) {
+	// Considera somente tags dentro de blocos de override fechados.
+	size_t block_start = 0;
+	while ((block_start = text.find('{', block_start)) != std::string::npos) {
+		size_t block_end = text.find('}', block_start + 1);
+		if (block_end == std::string::npos) break;
+
+		auto has_tag_boundary = [&](size_t pos, size_t tag_size) {
+			if (pos + tag_size == block_end) return true;
+			char next = text[pos + tag_size];
+			return (next < 'a' || next > 'z') && (next < 'A' || next > 'Z');
+		};
+
+		for (size_t i = block_start + 1; i + 1 < block_end; ++i) {
+			if (text[i] != '\\') continue;
+
+			// Um ajuste explícito anterior à primeira sílaba tem precedência.
+			if (text.compare(i, 3, "\\kt") == 0 && has_tag_boundary(i, 3))
+				return text;
+
+			bool is_karaoke =
+				(text.compare(i, 2, "\\k") == 0 && has_tag_boundary(i, 2)) ||
+				(text.compare(i, 2, "\\K") == 0 && has_tag_boundary(i, 2)) ||
+				(text.compare(i, 3, "\\kf") == 0 && has_tag_boundary(i, 3)) ||
+				(text.compare(i, 3, "\\ko") == 0 && has_tag_boundary(i, 3));
+			if (is_karaoke) {
+				// A primeira sílaba continua secundária no quadro de 100 ms.
+				text.insert(i, "\\kt100");
+				return text;
+			}
+		}
+
+		block_start = block_end + 1;
+	}
+	return text;
+}
+
+}
+
 SubtitlesPreview::SubtitlesPreview(wxWindow *parent, wxSize size, int winStyle, agi::Color col)
 : wxWindow(parent, -1, wxDefaultPosition, size, winStyle)
 , style(new AssStyle)
@@ -108,7 +149,11 @@ void SubtitlesPreview::UpdateBitmap() {
 
 	if (provider) {
 		try {
-			provider->LoadSubtitles(sub_file.get());
+			// Transforma somente a cópia renderizada, preservando o texto editável.
+			AssFile preview_file(*sub_file);
+			auto& preview_line = preview_file.Events.back();
+			preview_line.Text = AddKaraokePreviewDelay(preview_line.Text.get());
+			provider->LoadSubtitles(&preview_file);
 			provider->DrawSubtitles(frame, 0.1);
 		}
 		catch (...) { }

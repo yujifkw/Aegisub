@@ -210,13 +210,20 @@ bool AegisubApp::OnInit() {
 
 #ifdef _WIN32
 	StartupLog("Load installer configuration");
-	if (OPT_GET("App/First Start")->GetBool()) {
-		try {
-			auto installer_config = agi::io::Open(config::path->Decode("?data/installer_config.json"));
+	try {
+		auto installer_config_path = config::path->Decode("?data/installer_config.json");
+		{
+			auto installer_config = agi::io::Open(installer_config_path);
 			config::opt->ConfigNext(*installer_config.get());
-		} catch (agi::fs::FileSystemError const&) {
-			// Not an error obviously as the user may not have used the installer
 		}
+		// Tensho Edition: o handoff vale uma unica vez, mesmo fora do primeiro inicio
+		try {
+			agi::fs::Remove(installer_config_path);
+		} catch (agi::fs::FileSystemError const& e) {
+			LOG_E("config/installer") << "Falha ao remover a configuracao temporaria do instalador: " << e.GetMessage();
+		}
+	} catch (agi::fs::FileSystemError const&) {
+		// Not an error obviously as the user may not have used the installer
 	}
 #endif
 
