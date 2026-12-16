@@ -43,11 +43,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 
@@ -62,6 +64,10 @@ namespace {
 #include "ui_kit_data.inc"
 
 std::atomic<bool> g_from_panel{false};
+/// Há uma janela de display aberta (ou à espera do próximo diálogo do mesmo script). Lida pela thread do script em EndSession.
+std::atomic<bool> g_session_open{false};
+/// O usuário fechou a janela enquanto o script preparava o próximo modo: o próximo display do mesmo script cancela em vez de reabrir.
+std::atomic<bool> g_abandoned{false};
 
 constexpr int kReadyTimerId = 9801;
 constexpr int kReadyTimeoutMs = 12000;
@@ -120,6 +126,40 @@ struct Page {
 	std::string html;
 	std::string init_json;      ///< objeto JS atribuído a window.__tensho_init
 	std::string extra_script;   ///< roda antes dos scripts da página (a ponte, no tensho.ui.open)
+	std::string dialog_json;    ///< só o diálogo (tensho.ui.display): é o que vai para uma janela já aberta (modos como abas)
+};
+
+struct Outcome {
+	bool failed = false;
+	std::string reason;
+	bool message = false;     ///< o usuário enviou algo (botão ou submit)
+	std::string message_json;
+};
+
+/// Resposta de uma chamada de display à thread do script: a thread Lua espera aqui enquanto a janela (na thread da
+/// interface) trabalha. Vale a primeira resposta.
+struct Pending {
+	std::mutex m;
+	std::condition_variable cv;
+	bool ready = false;
+	Outcome oc;
+
+	void Set(Outcome o) {
+		std::lock_guard<std::mutex> l(m);
+		if (ready) return;
+		oc = std::move(o);
+		ready = true;
+		cv.notify_all();
+	}
+	bool Ready() {
+		std::lock_guard<std::mutex> l(m);
+		return ready;
+	}
+	Outcome Wait() {
+		std::unique_lock<std::mutex> l(m);
+		cv.wait(l, [&] { return ready; });
+		return oc;
+	}
 };
 
 COREWEBVIEW2_COLOR WebColor() {
@@ -136,6 +176,7 @@ public:
 	std::string final_message;
 	std::function<std::string(std::string const&)> on_preview;
 	std::string fail_reason;
+	std::shared_ptr<Pending> pending;   ///< a chamada de display à espera (tensho.ui.display); nulo em tensho.ui.open
 
 	UiWindow(wxWindow *parent, wxWindow *center_on, std::string const& title, Page page)
 	: wxDialog(parent, wxID_ANY, wxString::FromUTF8(title), wxDefaultPosition, wxDefaultSize,
@@ -147,6 +188,10 @@ public:
 		SetBackgroundColour(theme::Ui().window);
 		SetClientSize(FromDIP(wxSize(480, 260)));
 		Bind(wxEVT_SIZE, [this](wxSizeEvent &e) { UpdateBounds(); e.Skip(); });
+		Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent &e) {
+			if (awaiting) { g_abandoned = true; Diag("janela fechada entre dois modos"); }   // o script não reabre a janela
+			e.Skip();
+		});
 		Bind(wxEVT_ACTIVATE, [this](wxActivateEvent &e) { if (e.GetActive()) FocusWeb(); e.Skip(); });
 		Bind(wxEVT_TIMER, [this](wxTimerEvent &) { Fail("a janela não respondeu a tempo"); }, kReadyTimerId);
 		theme_listener = theme::AddListener([this] {
@@ -158,6 +203,30 @@ public:
 		ready_timer.Start(kReadyTimeoutMs, wxTIMER_ONE_SHOT);
 		CenterOnMain();
 		StartWeb();
+	}
+
+	/// A janela está aberta, esperando o script mandar o próximo diálogo (um modo trocado por aba)?
+	bool CanReuse() const { return awaiting && !done && controller && view; }
+
+	/// Troca o conteúdo da janela aberta pelo diálogo seguinte do mesmo script: sem fechar, sem piscar, na mesma posição.
+	void Reload(std::string const& title, Page const& next, std::shared_ptr<Pending> pend) {
+		pending = std::move(pend);
+		awaiting = false;
+		end = End::Closed;
+		final_message.clear();
+		if (GetTitle() != wxString::FromUTF8(title)) SetTitle(wxString::FromUTF8(title));
+		Post("{\"type\":\"dialog\",\"dialog\":" + next.dialog_json + "}");
+		FocusWeb();
+		Diag("reload: mesma janela");
+	}
+
+	/// Fim do script (ou do uso da janela): fecha e responde "cancelado" a quem ainda espera.
+	void CloseSession() {
+		if (done) return;
+		done = true;
+		end = End::Closed;
+		if (pending) { Outcome oc; pending->Set(oc); }
+		Finish();
 	}
 
 	~UiWindow() override {
@@ -173,6 +242,7 @@ private:
 	wxTimer ready_timer;
 	int theme_listener = 0;
 	bool sized = false;
+	bool awaiting = false;   ///< enviou uma troca de modo (keep) e espera o próximo diálogo do script
 	std::shared_ptr<bool> alive = std::make_shared<bool>(true);
 	ComPtr<ICoreWebView2Environment> env;
 	ComPtr<ICoreWebView2Controller> controller;
@@ -223,6 +293,16 @@ private:
 		Move(x, y);
 	}
 
+	/// Depois de mudar de tamanho, mantém o canto de cima à esquerda e só puxa a janela de volta se passar da área útil.
+	void KeepOnScreen() {
+		wxRect r = GetRect();
+		int di = wxDisplay::GetFromWindow(this);
+		wxRect work = wxDisplay(di == wxNOT_FOUND ? 0 : di).GetClientArea();
+		int x = std::clamp(r.x, work.x, std::max(work.x, work.GetRight() - r.width));
+		int y = std::clamp(r.y, work.y, std::max(work.y, work.GetBottom() - r.height));
+		if (x != r.x || y != r.y) Move(x, y);
+	}
+
 	void Post(std::string const& json) {
 		if (view) view->PostWebMessageAsJson(Widen(json).c_str());
 	}
@@ -242,8 +322,9 @@ private:
 			sized = true;
 			ready_timer.Stop();
 			FocusWeb();
+			CenterOnMain();
 		}
-		CenterOnMain();
+		else KeepOnScreen();   // troca de modo: a janela fica onde está (só garante que não saia da tela)
 		UpdateBounds();
 		Diag("size css=" + std::to_string(static_cast<int>(w)) + "x" + std::to_string(static_cast<int>(h)) +
 		     " client=" + std::to_string(cw) + "x" + std::to_string(ch));
@@ -267,7 +348,16 @@ private:
 		std::string type = n.Str("type");
 		if (type == "size") ApplySize(n.Num("w"), n.Num("h"));
 		else if (type == "submit" || type == "cancel") {
-			if (done) return;
+			if (done || awaiting) return;
+			if (type == "submit" && n.Flag("keep")) {
+				// troca de modo (aba): responde ao script, mas a janela fica aberta para o diálogo seguinte
+				awaiting = true;
+				Diag("troca de modo: botao " + std::to_string(static_cast<int>(n.Num("button", -1))));
+				end = End::Message;
+				final_message = msg;
+				if (pending) { Outcome oc; oc.message = true; oc.message_json = msg; pending->Set(std::move(oc)); }
+				return;
+			}
 			done = true;
 			end = type == "submit" ? End::Message : End::Closed;
 			final_message = msg;
@@ -609,13 +699,6 @@ void OnMain(F &&fn) {
 	else agi::dispatch::Main().Sync(std::forward<F>(fn));
 }
 
-struct Outcome {
-	bool failed = false;
-	std::string reason;
-	bool message = false;     ///< o usuário enviou algo (botão ou submit)
-	std::string message_json;
-};
-
 Outcome RunWindow(std::string const& title, std::function<Page()> make_page, std::function<std::string(std::string const&)> on_preview) {
 	Outcome oc;
 	OnMain([&] {
@@ -634,6 +717,57 @@ Outcome RunWindow(std::string const& title, std::function<Page()> make_page, std
 		}
 	});
 	return oc;
+}
+
+/// Janela de display aberta para o script atual (só a thread da interface mexe). Várias chamadas seguidas de
+/// tensho.ui.display do mesmo script usam esta mesma janela quando a anterior foi uma troca de modo (aba).
+///
+/// Decisão (etapa 2.8): um único loop modal. A 1ª chamada abre a janela e fica no ShowModal, dentro de um job da
+/// fila principal; a thread do script espera numa Pending (não bloqueia a interface). Uma troca de modo responde à
+/// Pending sem fechar a janela; a chamada seguinte, outro job no mesmo loop, só manda o novo diálogo (mensagem
+/// "dialog") para o JS, que troca o conteúdo. Nada de esconder e reexibir (piscaria e perderia a posição).
+/// A janela fecha no clique de qualquer botão que não seja troca de modo, ou no fim do script (EndSession).
+UiWindow *g_session = nullptr;
+
+Outcome FailedOutcome(std::string const& why) {
+	Outcome oc;
+	oc.failed = true;
+	oc.reason = why;
+	return oc;
+}
+
+/// Roda na thread da interface. `make_page` monta a página (usa wx) e `pend` é a resposta que a thread do script espera.
+void DisplayJob(std::shared_ptr<Pending> pend, std::string title, std::function<Page()> make_page) {
+	if (g_abandoned.load()) { Diag("display: janela fechada pelo usuario, cancela"); pend->Set(Outcome()); return; }   // o usuário fechou a janela entre dois modos: cancela
+	Page page;
+	try { page = make_page(); }
+	catch (std::exception const& e) { pend->Set(FailedOutcome(e.what())); return; }
+
+	if (g_session && g_session->CanReuse()) {
+		g_session->Reload(title, page, pend);
+		return;
+	}
+	try {
+		UiWindow w(DialogParent(), wxTheApp->GetTopWindow(), title, std::move(page));
+		w.pending = pend;
+		g_session = &w;
+		g_session_open = true;
+		w.ShowModal();
+		g_session = nullptr;
+		g_session_open = false;
+		Diag(std::string("janela encerrada: ") + (w.end == UiWindow::End::Message ? "botao" : w.end == UiWindow::End::Failed ? "falha" : "fechada"));
+		Outcome oc;
+		oc.failed = w.end == UiWindow::End::Failed;
+		oc.reason = w.fail_reason;
+		oc.message = w.end == UiWindow::End::Message;
+		oc.message_json = w.final_message;
+		w.pending->Set(std::move(oc));   // a resposta da chamada atual (a que a thread do script ainda espera, se houver)
+	}
+	catch (std::exception const& e) {
+		g_session = nullptr;
+		g_session_open = false;
+		pend->Set(FailedOutcome(e.what()));
+	}
 }
 
 /// Quando a janela nova não abre: usa o diálogo comum do Aegisub com os mesmos argumentos.
@@ -675,17 +809,28 @@ int Display(lua_State *L) {
 		layout = FieldStr(L, 4, "layout");
 	}
 
-	Outcome oc = RunWindow(title, [&]() -> Page {
+	auto make_page = [&]() -> Page {
 		if (m.buttons.empty()) {
 			m.buttons.push_back({"", "ok", wxStripMenuCodes(wxGetStockLabel(wxID_OK, wxSTOCK_WITHOUT_ELLIPSIS)).utf8_string()});
 			m.buttons.push_back({"", "cancel", wxStripMenuCodes(wxGetStockLabel(wxID_CANCEL, wxSTOCK_WITHOUT_ELLIPSIS)).utf8_string()});
 		}
 		Page page;
 		page.html = KitHtml();
-		page.init_json = "{\"theme\":" + ThemeJson() + ",\"lang\":" + json::quote(KitLang()) + ",\"dialog\":" + ToJson(m, title, layout) + "}";
+		page.dialog_json = ToJson(m, title, layout);
+		page.init_json = "{\"theme\":" + ThemeJson() + ",\"lang\":" + json::quote(KitLang()) + ",\"dialog\":" + page.dialog_json + "}";
 		Diag("display: " + std::to_string(m.controls.size()) + " controles, " + std::to_string(m.buttons.size()) + " botoes");
 		return page;
-	}, nullptr);
+	};
+
+	Outcome oc;
+	if (wxIsMainThread()) oc = RunWindow(title, make_page, nullptr);   // sem thread de script: janela própria, como antes
+	else {
+		// thread do script: o job roda na fila principal (o loop modal fica lá) e esta thread espera a resposta.
+		// `m` e `make_page` vivem até a resposta chegar, porque esta thread só volta depois dela.
+		auto pend = std::make_shared<Pending>();
+		agi::dispatch::Main().Async([pend, title, make_page] { DisplayJob(pend, title, make_page); });
+		oc = pend->Wait();
+	}
 
 	if (oc.failed) return FallbackDisplay(L);
 
@@ -769,6 +914,15 @@ int Guarded(lua_State *L) {
 	return n;
 }
 
+}
+
+void EndSession() {
+	g_abandoned = false;
+	if (!g_session_open.load()) return;
+	Diag("fim do script: fecha a janela que ficou aberta");
+	agi::dispatch::Main().Sync([] {
+		if (g_session) g_session->CloseSession();
+	});
 }
 
 void SetLaunchedFromPanel(bool panel) { g_from_panel.store(panel); }

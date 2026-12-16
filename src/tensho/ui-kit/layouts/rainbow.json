@@ -1,0 +1,35 @@
+{
+  "tabs": [
+    { "id": "wave", "label": { "pt": "Onda", "en": "Wave" }, "apply": { "pt": "Aplicar", "en": "Apply" } },
+    { "id": "abstract", "label": { "pt": "Abstrato", "en": "Abstract" }, "apply": { "pt": "Abstrato", "en": "Abstract" } }
+  ],
+  "remember": "rem",
+  "sections": [
+    { "tab": "wave", "title": { "pt": "Onda arco-íris", "en": "Rainbow wave" }, "rows": [
+      { "name": "dir", "label": { "pt": "Direção", "en": "Direction" }, "ui": "select" },
+      { "name": "use_style", "label": { "pt": "Usar cor do estilo", "en": "Use style colour" }, "reveals": ["style_sel"] },
+      { "name": "step", "label": { "pt": "Fatiamento", "en": "Slice step" }, "range": [40, 100], "unit": "ms" },
+      { "name": "speed", "label": { "pt": "Velocidade", "en": "Speed" }, "unit": "ms/char" },
+      { "name": "width", "label": { "pt": "Largura da onda", "en": "Wave width" }, "unit": "ms" },
+      { "name": "delay", "label": { "pt": "Atraso inicial", "en": "Start delay" }, "unit": "ms" }
+    ] },
+    { "tab": "wave", "title": { "pt": "Alvos de cor", "en": "Colour targets" }, "rows": [
+      { "name": "target_c1", "label": "\\c" },
+      { "name": "target_c3", "label": "\\3c" },
+      { "name": "target_c4", "label": "\\4c" }
+    ] },
+    { "tab": "abstract", "title": { "pt": "Paleta", "en": "Palette" }, "rows": [
+      { "preview": { "type": "gradient", "colors": ["ab_c1", "ab_c2", "ab_c3", "ab_c4"], "cycle": true, "span": 1 } },
+      { "pair": ["ab_c1", "ab_c2", "ab_c3", "ab_c4"], "arrow": false, "label": { "pt": "Cores", "en": "Colours" } }
+    ] },
+    { "tab": "abstract", "title": { "pt": "Faixas", "en": "Bands" }, "rows": [
+      { "name": "ab_dir", "label": { "pt": "Direção", "en": "Direction" }, "ui": "segmented" },
+      { "name": "ab_size", "label": { "pt": "Tamanho", "en": "Size" }, "unit": { "pt": "letras", "en": "letters" } },
+      { "name": "ab_speed", "label": { "pt": "Velocidade", "en": "Speed" }, "unit": "%" },
+      { "name": "ab_n", "label": { "pt": "Ondas", "en": "Waves" } }
+    ] },
+    { "title": { "pt": "Opções", "en": "Options" }, "rows": [
+      { "name": "over_grad" }
+    ] }
+  ]
+}

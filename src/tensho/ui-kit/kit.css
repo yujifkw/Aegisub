@@ -129,9 +129,70 @@ input.range:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
 .sw input:focus-visible + .track { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
 .swatch:focus-visible, .num input:focus-visible { outline: none; }
 
+/* ---------- abas, prévia do gradiente, curva (2.8) ---------- */
+.tabbar { flex: 0 0 auto; padding: 14px 20px 0; }
+.seg.tabs { height: 34px; width: 100%; }
+.seg.tabs .seg-opt { font-weight: 500; }
+.seg.tabs .seg-opt[aria-selected=true] { color: var(--text); font-weight: 600; }
+.seg-opt.tab { color: var(--text2); }
+@media (hover: hover) { .seg-opt.tab:hover { color: var(--text); } }
+/* enquanto o Lua prepara o próximo diálogo para esta mesma janela, nada responde */
+html.busy .form, html.busy .footer { pointer-events: none; opacity: .85; transition: opacity 120ms ease; }
+
+.prevrow { display: block; }
+.gprevs { display: flex; flex-direction: column; gap: 6px; }
+.gprev { height: 16px; border-radius: 6px; border: 1px solid var(--border); overflow: hidden; position: relative;
+  background: repeating-conic-gradient(#8885 0% 25%, #0000 0% 50%) 50% / 8px 8px; }
+.gprev i { position: absolute; inset: 0; display: block; }
+.gprev-cap { font-size: 11px; color: var(--text2); }
+.row.wide, .row.switchrow.wide { grid-template-columns: 124px 1fr; }
+.pair .cap { display: flex; flex-direction: column; gap: 3px; flex: 1 1 0; min-width: 0; }
+.pair .cap > :not(.cap-t) { width: 100%; }
+.cap-t { font-size: 11px; color: var(--text2); }
+.pair .swatch { padding: 0 6px; gap: 6px; }
+
+.curverow { display: block; }
+.curve { display: flex; gap: 18px; align-items: flex-start; min-width: 0; }
+.curve-plot { display: flex; gap: 6px; flex: 0 0 auto; align-items: flex-start; }
+.curve-svg { display: block; flex: 0 0 auto; touch-action: none; user-select: none; }
+.curve-box { fill: color-mix(in srgb, var(--surface2) 70%, transparent); stroke: var(--border); stroke-width: 1; }
+.curve-grid { stroke: var(--border); stroke-width: 1; opacity: .7; }
+.curve-diag { stroke: var(--text2); stroke-width: 1; stroke-dasharray: 3 4; opacity: .45; }
+.curve-arm { stroke: var(--text2); stroke-width: 1.5; opacity: .8; }
+.curve-path { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
+.curve-ball { fill: var(--text); stroke: var(--accent); stroke-width: 2; }
+.curve-handle { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; cursor: grab; outline: none; transition: stroke-width 120ms ease; }
+.curve-handle.drag { cursor: grabbing; }
+.curve-handle:focus-visible, .curve-handle.drag { stroke-width: 4; }
+@media (hover: hover) { .curve-handle:hover { stroke-width: 4; } }
+.curve-rail { position: relative; width: 12px; height: 100%; align-self: stretch; }
+.curve-rail::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--border); border-radius: 1px; }
+.curve-rail i { position: absolute; left: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); top: 224.6px; }
+.curve-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; flex: 1 1 auto; }
+.curve-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.curve-chip { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); background: transparent;
+  color: var(--text2); font: inherit; font-size: 12px; cursor: pointer; text-align: left; min-width: 0;
+  transition: background-color 120ms ease, color 120ms ease, transform 120ms ease-out, border-color 120ms ease; }
+.curve-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.curve-chip:active { transform: scale(0.97); }
+.curve-chip[aria-pressed=true] { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+@media (hover: hover) { .curve-chip:hover { background: var(--surface2); color: var(--text); } }
+.curve-chip:focus-visible, .curve-pause:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.curve-mini { flex: 0 0 auto; }
+.curve-mini path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.curve-bar { display: flex; gap: 8px; align-items: center; }
+.curve-text { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; flex: 1 1 auto; }
+.curve-text[aria-invalid=true] { border-color: #e5484d; }
+.curve-pause { flex: 0 0 auto; width: var(--field-h); height: var(--field-h); display: grid; place-items: center; border: 1px solid var(--border); border-radius: 6px;
+  background: transparent; color: var(--text2); cursor: pointer; transition: background-color 120ms ease, transform 120ms ease-out; }
+.curve-pause svg { width: 14px; height: 14px; }
+.curve-pause:active { transform: scale(0.97); }
+@media (hover: hover) { .curve-pause:hover { background: var(--surface2); color: var(--text); } }
+
 /* sem animação de abertura da janela; quem prefere menos movimento só vê mudança de opacidade */
 @media (prefers-reduced-motion: reduce) {
-  .sw .track::after, .seg-ind, button.btn, input.range::-webkit-slider-thumb { transition: none !important; transform: none !important; }
+  .sw .track::after, .seg-ind, button.btn, input.range::-webkit-slider-thumb, .curve-chip, .curve-pause, .curve-handle { transition: none !important; transform: none !important; }
+  html.busy .form, html.busy .footer { transition: none; }
   .seg-ind { transform: translateX(calc(var(--i, 0) * 100%)) !important; }
   .sw input:checked + .track::after { transform: translateX(14px) !important; }
   .footer .remember input:checked + .track::after { transform: translateX(12px) !important; }

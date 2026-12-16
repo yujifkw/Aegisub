@@ -1,0 +1,33 @@
+{
+  "tabs": [
+    { "label": { "pt": "Cores", "en": "Colours" }, "layout": "gradient" },
+    { "label": { "pt": "Estilos", "en": "Styles" }, "layout": "gradient_styles", "button": { "pt": "Estilos", "en": "Styles" } }
+  ],
+  "remember": "rem_gradient",
+  "preview": [
+    { "type": "gradient", "label": { "pt": "Primária (\\c)", "en": "Primary (\\c)" }, "when": "target_c1",
+      "colors": ["p1_c1", "p3_c1", "p4_c1", "p5_c1", "p2_c1"], "enabled": { "p3_c1": "use_p3", "p4_c1": "use_p4", "p5_c1": "use_p5" } },
+    { "type": "gradient", "label": { "pt": "Borda (\\3c)", "en": "Border (\\3c)" }, "when": "target_c3",
+      "colors": ["p1_c3", "p3_c3", "p4_c3", "p5_c3", "p2_c3"], "enabled": { "p3_c3": "use_p3", "p4_c3": "use_p4", "p5_c3": "use_p5" } },
+    { "type": "gradient", "label": { "pt": "Sombra (\\4c)", "en": "Shadow (\\4c)" }, "when": "target_c4",
+      "colors": ["p1_c4", "p3_c4", "p4_c4", "p5_c4", "p2_c4"], "enabled": { "p3_c4": "use_p3", "p4_c4": "use_p4", "p5_c4": "use_p5" } }
+  ],
+  "sections": [
+    { "title": { "pt": "Aplicar em", "en": "Apply to" }, "rows": [
+      { "name": "target_c1", "label": { "pt": "Primária (\\c)", "en": "Primary (\\c)" } },
+      { "name": "target_c3", "label": { "pt": "Borda (\\3c)", "en": "Border (\\3c)" } },
+      { "name": "target_c4", "label": { "pt": "Sombra (\\4c)", "en": "Shadow (\\4c)" } }
+    ] },
+    { "title": { "pt": "Pontos de cor", "en": "Colour points" }, "rows": [
+      { "pair": ["p1_c1", "p1_c3", "p1_c4"], "arrow": false, "label": { "pt": "Início", "en": "Start" },
+        "captions": [ { "pt": "Primária", "en": "Primary" }, { "pt": "Borda", "en": "Border" }, { "pt": "Sombra", "en": "Shadow" } ] },
+      { "name": "use_p3", "label": { "pt": "Intermediária 1", "en": "Mid 1" }, "reveals": [ { "pair": ["p3_c1", "p3_c3", "p3_c4"], "arrow": false } ] },
+      { "name": "use_p4", "label": { "pt": "Intermediária 2", "en": "Mid 2" }, "reveals": [ { "pair": ["p4_c1", "p4_c3", "p4_c4"], "arrow": false } ] },
+      { "name": "use_p5", "label": { "pt": "Intermediária 3", "en": "Mid 3" }, "reveals": [ { "pair": ["p5_c1", "p5_c3", "p5_c4"], "arrow": false } ] },
+      { "pair": ["p2_c1", "p2_c3", "p2_c4"], "arrow": false, "label": { "pt": "Fim", "en": "End" } }
+    ] },
+    { "title": { "pt": "Opções", "en": "Options" }, "rows": [
+      { "name": "use_hsl" }
+    ] }
+  ]
+}

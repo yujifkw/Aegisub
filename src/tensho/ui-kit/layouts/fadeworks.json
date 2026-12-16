@@ -1,6 +1,10 @@
 {
   "match": ["fadeworks"],
   "remember": "rem",
+  "links": [
+    { "when": "crl", "is": true, "set": "alf", "to": true },
+    { "when": "clr", "is": true, "set": "alf", "to": true }
+  ],
   "sections": [
     { "title": { "pt": "Tempo", "en": "Timing" }, "rows": [
       { "name": "fadein", "label": { "pt": "Entrada (fade in)", "en": "Fade in" }, "unit": "ms" },

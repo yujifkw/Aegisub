@@ -18,6 +18,10 @@ void Register(lua_State *L);
 /// Marca de onde a macro foi disparada: true = painel lateral ou tensho/favorite/N. O painel liga antes do
 /// cmd::call e desliga depois (a macro roda dentro do cmd::call).
 void SetLaunchedFromPanel(bool panel);
+
+/// Fim do script (macro): fecha a janela de display que ficou aberta esperando o próximo modo (aba) e libera o
+/// estado de "janela fechada pelo usuário". Chamada na thread do script, depois do lua_pcall. Sem janela aberta é um no-op.
+void EndSession();
 bool LaunchedFromPanel();
 
 }

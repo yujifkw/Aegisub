@@ -259,3 +259,16 @@ TEST(tensho_ui, model_to_json_carries_the_layout_id_only_when_given) {
 	ASSERT_TRUE(json::parse(ToJson(m, "", "a\"b"), c));
 	EXPECT_EQ(c.Str("layout"), "a\"b");
 }
+
+// Etapa 2.8: troca de modo por aba. A janela manda o mesmo submit com `keep`, e o script recebe o botão como em qualquer clique.
+TEST(tensho_ui, tab_switch_submit_with_keep_returns_the_button_like_any_click) {
+	Model m = SampleModel();
+	json::Node msg;
+	ASSERT_TRUE(json::parse(R"({"type":"submit","button":1,"keep":true,"values":{}})", msg));
+	EXPECT_TRUE(msg.Flag("keep"));
+	Result r = ReadResult(m, msg);
+	EXPECT_FALSE(r.cancelled);
+	EXPECT_EQ(m.buttons[r.button].label, "Back");
+	ASSERT_TRUE(json::parse(R"({"type":"submit","button":1,"values":{}})", msg));
+	EXPECT_FALSE(msg.Flag("keep"));   // sem o campo, a janela fecha como antes
+}

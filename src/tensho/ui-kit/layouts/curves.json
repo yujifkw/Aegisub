@@ -1,0 +1,16 @@
+{
+  "tabs": [
+    { "label": { "pt": "Simples", "en": "Simple" }, "layout": "curves" },
+    { "label": { "pt": "Bézier", "en": "Bézier" }, "layout": "curves_bezier", "button": { "pt": "Avançado", "en": "Advanced" } }
+  ],
+  "remember": "rem",
+  "sections": [
+    { "title": { "pt": "Aceleração", "en": "Easing" }, "rows": [
+      { "name": "ease_mode", "label": { "pt": "Modo", "en": "Mode" }, "ui": "select" },
+      { "name": "use_cubic", "label": { "pt": "Usar cúbica (mais forte)", "en": "Use cubic (stronger)" } }
+    ] },
+    { "title": { "pt": "Fatiamento", "en": "Slicing" }, "rows": [
+      { "name": "step", "label": { "pt": "Passo", "en": "Step" }, "range": [40, 100], "unit": "ms" }
+    ] }
+  ]
+}

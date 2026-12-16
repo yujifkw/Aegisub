@@ -895,6 +895,12 @@ namespace {
 				else
 					lua_remove(L, -nresults - 1);
 
+#ifdef _WIN32
+				// Tensho Edition: fim do script. Fecha a janela de tensho.ui.display que ficou aberta esperando
+				// o próximo modo (aba) e libera o estado de "janela fechada pelo usuário"; no-op sem janela.
+				tensho::luaui::EndSession();
+#endif
+
 				lua_gc(L, LUA_GCCOLLECT, 0);
 			});
 		} catch (agi::UserCancelException const&) {

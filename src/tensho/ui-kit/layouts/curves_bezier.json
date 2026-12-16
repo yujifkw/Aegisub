@@ -1,0 +1,22 @@
+{
+  "tabs": [
+    { "label": { "pt": "Simples", "en": "Simple" }, "layout": "curves", "button": { "pt": "Voltar", "en": "Back" } },
+    { "label": { "pt": "Bézier", "en": "Bézier" }, "layout": "curves_bezier" }
+  ],
+  "sections": [
+    { "rows": [
+      { "type": "curve", "names": ["bx1", "by1", "bx2", "by2"], "label": { "pt": "Curva de aceleração (x1, y1, x2, y2)", "en": "Easing curve (x1, y1, x2, y2)" },
+        "hide": { "preset": "first" },
+        "presets": [
+          { "label": { "pt": "Linear", "en": "Linear" }, "v": [0, 0, 1, 1] },
+          { "label": { "pt": "Ease in", "en": "Ease in" }, "v": [0.42, 0, 1, 1] },
+          { "label": { "pt": "Ease out", "en": "Ease out" }, "v": [0, 0, 0.58, 1] },
+          { "label": { "pt": "Ease in-out", "en": "Ease in-out" }, "v": [0.42, 0, 0.58, 1] },
+          { "label": { "pt": "Expo in", "en": "Expo in" }, "v": [0.95, 0.05, 0.795, 0.035] },
+          { "label": { "pt": "Expo out", "en": "Expo out" }, "v": [0.19, 1, 0.22, 1] },
+          { "label": { "pt": "Back in-out", "en": "Back in-out" }, "v": [0.68, -0.55, 0.26, 1.55] },
+          { "label": { "pt": "Back out", "en": "Back out" }, "v": [0.34, 1.56, 0.64, 1] }
+        ] }
+    ] }
+  ]
+}
