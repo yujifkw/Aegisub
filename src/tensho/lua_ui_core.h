@@ -83,7 +83,9 @@ inline void ColorParts(std::string const& s, std::string &hex, int &alpha) {
 }
 
 /// Estado do diálogo como JSON para o kit (kit.js). Limites infinitos viram null.
-inline std::string ToJson(Model const& m, std::string const& title, std::string const& layout = {}) {
+/// `preview` liga a previa em loop (a ferramenta passou uma funcao de previa); `extra` sao membros JSON crus acrescentados
+/// ao objeto (ex.: "styles":{...}), ja formatados pelo chamador.
+inline std::string ToJson(Model const& m, std::string const& title, std::string const& layout = {}, bool preview = false, std::string const& extra = {}) {
 	using json::quote;
 	std::string o = "{\"title\":" + quote(title) + (layout.empty() ? "" : ",\"layout\":" + quote(layout)) + ",\"controls\":[";
 	bool first = true;
@@ -120,7 +122,10 @@ inline std::string ToJson(Model const& m, std::string const& title, std::string 
 		first = false;
 		o += "{\"label\":" + quote(b.label) + ",\"caption\":" + quote(b.caption.empty() ? b.label : b.caption) + ",\"id\":" + quote(b.id) + "}";
 	}
-	o += "]}";
+	o += "]";
+	if (preview) o += ",\"preview\":true";
+	if (!extra.empty()) o += "," + extra;
+	o += "}";
 	return o;
 }
 

@@ -133,6 +133,9 @@ namespace Automation4 {
 		/// End processing without applying any changes made
 		void Cancel();
 
+		/// Tensho Edition: o arquivo embrulhado (usado por tensho.ui.sandbox para copiar o cabecalho e os estilos)
+		AssFile *GetAssFile() const { return ass; }
+
 		/// Constructor
 		/// @param L lua state
 		/// @param ass File to wrap

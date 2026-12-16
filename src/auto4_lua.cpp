@@ -1057,6 +1057,7 @@ namespace {
 		c->textSelectionController->DropStagedChanges();
 		LuaStackcheck stackcheck(L);
 		set_context(L, c);
+		tensho::luaui::SetContext(c); // Tensho Edition: tensho.ui precisa do video (previa das ferramentas)
 		stackcheck.check_stack(0);
 
 		GetFeatureFunction("run");

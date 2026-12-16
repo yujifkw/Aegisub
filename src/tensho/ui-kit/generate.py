@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera ../ui_kit_data.inc a partir de index.html, kit.css, kit.js e layouts/*.json desta pasta.
+"""Gera ../ui_kit_data.inc a partir de index.html, kit.css, kit.js, preview.lua e layouts/*.json desta pasta.
 Os layouts viram um script `window.__tensho_layouts = {id: layout}` (layouts.js, gerado aqui e embutido).
 
 Os arquivos viram vetores de bytes (sem limite de tamanho de literal do MSVC) e são embutidos no binário;
@@ -17,7 +17,7 @@ layouts = {}
 for f in sorted((here / "layouts").glob("*.json")):
     layouts[f.stem] = json.loads(f.read_text(encoding="utf-8"))   # falha na hora se o JSON estiver quebrado
 layouts_js = ("window.__tensho_layouts = " + json.dumps(layouts, ensure_ascii=False, separators=(",", ":")) + ";\n").encode("utf-8")
-for name in ("index.html", "kit.css", "layouts.js", "kit.js"):
+for name in ("index.html", "kit.css", "layouts.js", "kit.js", "preview.lua"):
     data = layouts_js if name == "layouts.js" else (here / name).read_bytes().replace(b"\r\n", b"\n")
     ident = name.replace(".", "_").replace("-", "_")
     lines.append(f"static const unsigned char kUiKit_{ident}[] = {{")

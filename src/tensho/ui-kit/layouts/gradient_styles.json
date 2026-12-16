@@ -1,17 +1,98 @@
 {
+  "family": "gradient",
   "tabs": [
-    { "label": { "pt": "Cores", "en": "Colours" }, "layout": "gradient", "button": { "pt": "Voltar", "en": "Back" } },
-    { "label": { "pt": "Estilos", "en": "Styles" }, "layout": "gradient_styles" }
+    {
+      "label": {
+        "pt": "Cores",
+        "en": "Colours"
+      },
+      "layout": "gradient",
+      "button": {
+        "pt": "Voltar",
+        "en": "Back"
+      }
+    },
+    {
+      "label": {
+        "pt": "Estilos",
+        "en": "Styles"
+      },
+      "layout": "gradient_styles"
+    }
   ],
   "sections": [
-    { "title": { "pt": "Estilos", "en": "Styles" }, "rows": [
-      { "name": "s1", "label": { "pt": "Estilo inicial (A)", "en": "Initial style (A)" } },
-      { "name": "s2", "label": { "pt": "Estilo final (B)", "en": "Final style (B)" } },
-      { "name": "use_s3", "label": { "pt": "Estilo intermediário (C)", "en": "Mid style (C)" }, "reveals": ["s3"] }
-    ] },
-    { "title": { "pt": "Propriedades", "en": "Properties" }, "rows": [
-      { "name": "t_colors", "label": { "pt": "Cores (1c, 2c, 3c, 4c)", "en": "Colours (1c, 2c, 3c, 4c)" } },
-      { "name": "t_sizes", "label": { "pt": "Tamanhos (fs, bord, shad)", "en": "Sizes (fs, bord, shad)" } }
-    ] }
+    {
+      "title": {
+        "pt": "Estilos",
+        "en": "Styles"
+      },
+      "rows": [
+        {
+          "name": "s1",
+          "label": {
+            "pt": "Estilo inicial (A)",
+            "en": "Initial style (A)"
+          }
+        },
+        {
+          "name": "s2",
+          "label": {
+            "pt": "Estilo final (B)",
+            "en": "Final style (B)"
+          }
+        },
+        {
+          "name": "use_s3",
+          "label": {
+            "pt": "Estilo intermediário (C)",
+            "en": "Mid style (C)"
+          },
+          "reveals": [
+            "s3"
+          ]
+        }
+      ]
+    },
+    {
+      "title": {
+        "pt": "Propriedades",
+        "en": "Properties"
+      },
+      "rows": [
+        {
+          "name": "t_colors",
+          "label": {
+            "pt": "Cores (1c, 2c, 3c, 4c)",
+            "en": "Colours (1c, 2c, 3c, 4c)"
+          }
+        },
+        {
+          "name": "t_sizes",
+          "label": {
+            "pt": "Tamanhos (fs, bord, shad)",
+            "en": "Sizes (fs, bord, shad)"
+          }
+        }
+      ]
+    }
+  ],
+  "preview": [
+    {
+      "type": "gradient",
+      "label": {
+        "pt": "Prévia (cor primária dos estilos)",
+        "en": "Preview (primary colour of the styles)"
+      },
+      "styles": [
+        "s1",
+        "s3",
+        "s2"
+      ],
+      "enabled": {
+        "s3": "use_s3"
+      },
+      "key": "c1",
+      "when": "t_colors"
+    }
   ]
 }

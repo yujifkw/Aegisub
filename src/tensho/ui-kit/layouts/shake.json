@@ -1,18 +1,100 @@
 {
-  "match": ["shake"],
+  "match": [
+    "shake"
+  ],
   "remember": "rem_sk",
   "sections": [
-    { "title": { "pt": "Intensidade", "en": "Strength" }, "rows": [
-      { "name": "amp_x", "label": { "pt": "Deslocamento X", "en": "Offset X" }, "ui": "slider", "range": [0, 100], "unit": "px" },
-      { "name": "amp_y", "label": { "pt": "Deslocamento Y", "en": "Offset Y" }, "ui": "slider", "range": [0, 100], "unit": "px" }
-    ] },
-    { "title": { "pt": "Tempo", "en": "Timing" }, "rows": [
-      { "name": "duration", "label": { "pt": "Duração", "en": "Duration" }, "ui": "slider", "range": [0, 1000], "unit": "ms" },
-      { "name": "interval", "label": { "pt": "Intervalo entre trepidações", "en": "Interval between shakes" }, "ui": "slider", "range": [10, 200], "unit": "ms" }
-    ] },
-    { "title": { "pt": "Quando tremer", "en": "When to shake" }, "rows": [
-      { "name": "type", "label": { "pt": "Momento", "en": "Moment" }, "ui": "segmented" },
-      { "name": "force_orig", "label": { "pt": "Manter início e fim originais", "en": "Keep the original start and end" } }
-    ] }
-  ]
+    {
+      "title": {
+        "pt": "Intensidade",
+        "en": "Strength"
+      },
+      "rows": [
+        {
+          "name": "amp_x",
+          "label": {
+            "pt": "Deslocamento X",
+            "en": "Offset X"
+          },
+          "ui": "slider",
+          "range": [
+            0,
+            100
+          ],
+          "unit": "px"
+        },
+        {
+          "name": "amp_y",
+          "label": {
+            "pt": "Deslocamento Y",
+            "en": "Offset Y"
+          },
+          "ui": "slider",
+          "range": [
+            0,
+            100
+          ],
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "title": {
+        "pt": "Tempo",
+        "en": "Timing"
+      },
+      "rows": [
+        {
+          "name": "duration",
+          "label": {
+            "pt": "Duração",
+            "en": "Duration"
+          },
+          "ui": "slider",
+          "range": [
+            0,
+            1000
+          ],
+          "unit": "ms"
+        },
+        {
+          "name": "interval",
+          "label": {
+            "pt": "Intervalo entre trepidações",
+            "en": "Interval between shakes"
+          },
+          "ui": "slider",
+          "range": [
+            10,
+            200
+          ],
+          "unit": "ms"
+        }
+      ]
+    },
+    {
+      "title": {
+        "pt": "Quando tremer",
+        "en": "When to shake"
+      },
+      "rows": [
+        {
+          "name": "type",
+          "label": {
+            "pt": "Momento",
+            "en": "Moment"
+          },
+          "ui": "segmented"
+        },
+        {
+          "name": "force_orig",
+          "label": {
+            "pt": "Manter início e fim originais",
+            "en": "Keep the original start and end"
+          }
+        }
+      ]
+    }
+  ],
+  "loop": true
 }

@@ -272,3 +272,17 @@ TEST(tensho_ui, tab_switch_submit_with_keep_returns_the_button_like_any_click) {
 	ASSERT_TRUE(json::parse(R"({"type":"submit","button":1,"values":{}})", msg));
 	EXPECT_FALSE(msg.Flag("keep"));   // sem o campo, a janela fecha como antes
 }
+
+// Etapa 2.9: prévia em loop e membros extras (estilos, rótulo do Voltar) no JSON do diálogo.
+TEST(tensho_ui, model_to_json_carries_preview_flag_and_extra_members_only_when_given) {
+	Model m = SampleModel();
+	json::Node a, b;
+	ASSERT_TRUE(json::parse(ToJson(m, "Glitch"), a));
+	EXPECT_FALSE(a.Flag("preview"));
+	EXPECT_EQ(a.Get("styles"), nullptr);
+	ASSERT_TRUE(json::parse(ToJson(m, "Glitch", "glitch", true, "\"styles\":{\"Default\":{\"c1\":\"#ffffff\"}},\"back\":\"Voltar\""), b));
+	EXPECT_TRUE(b.Flag("preview"));
+	EXPECT_NE(b.Get("styles"), nullptr);
+	EXPECT_EQ(b.Str("back"), "Voltar");
+	EXPECT_EQ(b.Str("layout"), "glitch");
+}

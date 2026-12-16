@@ -152,13 +152,14 @@ html.busy .form, html.busy .footer { pointer-events: none; opacity: .85; transit
 .pair .swatch { padding: 0 6px; gap: 6px; }
 
 .curverow { display: block; }
-.curve { display: flex; gap: 18px; align-items: flex-start; min-width: 0; }
+.curve { display: flex; flex-direction: column; gap: 14px; align-items: center; min-width: 0; }   /* gráfico no topo, centralizado; opções embaixo */
 .curve-plot { display: flex; gap: 6px; flex: 0 0 auto; align-items: flex-start; }
 .curve-svg { display: block; flex: 0 0 auto; touch-action: none; user-select: none; }
 .curve-box { fill: color-mix(in srgb, var(--surface2) 70%, transparent); stroke: var(--border); stroke-width: 1; }
 .curve-grid { stroke: var(--border); stroke-width: 1; opacity: .7; }
 .curve-diag { stroke: var(--text2); stroke-width: 1; stroke-dasharray: 3 4; opacity: .45; }
-.curve-arm { stroke: var(--text2); stroke-width: 1.5; opacity: .8; }
+.curve-arm { stroke: var(--text); stroke-width: 2; opacity: .8; stroke-linecap: round; }
+.curve-end { fill: var(--text); }
 .curve-path { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
 .curve-ball { fill: var(--text); stroke: var(--accent); stroke-width: 2; }
 .curve-handle { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; cursor: grab; outline: none; transition: stroke-width 120ms ease; }
@@ -167,8 +168,9 @@ html.busy .form, html.busy .footer { pointer-events: none; opacity: .85; transit
 @media (hover: hover) { .curve-handle:hover { stroke-width: 4; } }
 .curve-rail { position: relative; width: 12px; height: 100%; align-self: stretch; }
 .curve-rail::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--border); border-radius: 1px; }
-.curve-rail i { position: absolute; left: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); top: 224.6px; }
-.curve-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; flex: 1 1 auto; }
+.curve-rail i { position: absolute; left: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); top: var(--r0, 224px); }
+.curve-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; width: 100%; }
+.curve.ease .curve-bar { justify-content: center; }
 .curve-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .curve-chip { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); background: transparent;
   color: var(--text2); font: inherit; font-size: 12px; cursor: pointer; text-align: left; min-width: 0;
@@ -189,9 +191,40 @@ html.busy .form, html.busy .footer { pointer-events: none; opacity: .85; transit
 .curve-pause:active { transform: scale(0.97); }
 @media (hover: hover) { .curve-pause:hover { background: var(--surface2); color: var(--text); } }
 
+/* ---------- prévia em loop, quadro do vídeo e modos (2.9) ---------- */
+.lprev { flex: 0 0 auto; width: 0; min-width: 100%; padding: 14px 20px 0; }
+.lprev-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 230px; background: #181614; border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden; display: grid; place-items: center; }
+.lprev-canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+.lprev-busy { position: absolute; top: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); opacity: 0; transition: opacity 120ms ease; }
+.lprev-busy.on { opacity: .9; animation: lprev-pulse 900ms ease-in-out infinite; }
+@keyframes lprev-pulse { 50% { transform: scale(.6); opacity: .4; } }
+.lprev-msg { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; color: #c8c8d0; font-size: 12px; pointer-events: none; }
+.lprev-pause { position: absolute; left: 8px; bottom: 8px; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px;
+  background: rgba(0,0,0,.45); color: #e8e8ee; cursor: pointer; opacity: .75; transition: opacity 120ms ease, transform 120ms ease-out; }
+.lprev-pause svg { width: 12px; height: 12px; }
+.lprev-pause:active { transform: scale(0.97); }
+@media (hover: hover) { .lprev-pause:hover, .lprev-stage:hover .lprev-pause { opacity: 1; } }
+.lprev-pause:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; opacity: 1; }
+
+.modebar { display: flex; align-items: center; gap: 12px; }
+.modelabel { color: var(--text2); flex: 0 0 auto; }
+.modebar select { flex: 1 1 auto; }
+
+.framerow { display: flex; gap: 16px; align-items: flex-start; }
+.framebox { flex: 0 0 auto; width: 250px; }
+.frame-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; cursor: crosshair; background: #181614; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.frame-img { width: 100%; height: 100%; display: block; object-fit: fill; pointer-events: none; }
+.frame-cross { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; }
+.frame-cross::before, .frame-cross::after { content: ""; position: absolute; background: var(--accent); box-shadow: 0 0 0 1px rgba(0,0,0,.65); }
+.frame-cross::before { left: 10px; top: 0; width: 2px; height: 22px; }
+.frame-cross::after { top: 10px; left: 0; height: 2px; width: 22px; }
+.framefields { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.framefields .row { grid-template-columns: 40px 1fr; }
+
 /* sem animação de abertura da janela; quem prefere menos movimento só vê mudança de opacidade */
 @media (prefers-reduced-motion: reduce) {
-  .sw .track::after, .seg-ind, button.btn, input.range::-webkit-slider-thumb, .curve-chip, .curve-pause, .curve-handle { transition: none !important; transform: none !important; }
+  .sw .track::after, .seg-ind, button.btn, input.range::-webkit-slider-thumb, .curve-chip, .curve-pause, .curve-handle, .lprev-pause, .lprev-busy { transition: none !important; transform: none !important; animation: none !important; }
   html.busy .form, html.busy .footer { transition: none; }
   .seg-ind { transform: translateX(calc(var(--i, 0) * 100%)) !important; }
   .sw input:checked + .track::after { transform: translateX(14px) !important; }

@@ -1,19 +1,91 @@
 {
-  "match": ["textfx", "textandfontfx", "textofontes", "textfontsfx", "textofontesfx"],
+  "match": [
+    "textfx",
+    "textandfontfx",
+    "textofontes",
+    "textfontsfx",
+    "textofontesfx"
+  ],
   "remember": "rem",
   "sections": [
-    { "title": { "pt": "Efeito", "en": "Effect" }, "rows": [
-      { "name": "mode", "label": { "pt": "Selecionar efeito", "en": "Select effect" }, "ui": "select" }
-    ] },
-    { "title": { "pt": "Variar fontes", "en": "Random fonts" }, "when": { "name": "mode", "index": 0 }, "rows": [
-      "step_rf", "rf_char", "size_var"
-    ] },
-    { "title": { "pt": "Máquina de escrever e embaralhar", "en": "Typewriter and unscramble" }, "when": { "name": "mode", "index": [1, 2] }, "rows": [
-      "step_tu", "speed_tu", "dyn_jump"
-    ] },
-    { "title": { "pt": "Símbolos", "en": "Symbols" }, "when": { "name": "mode", "index": 3 }, "rows": [ "step_sym" ] },
-    { "title": { "pt": "Inverter letras", "en": "Invert letters" }, "when": { "name": "mode", "index": 4 }, "rows": [
-      { "name": "inv_dir", "ui": "segmented" }
-    ] }
-  ]
+    {
+      "title": {
+        "pt": "Efeito",
+        "en": "Effect"
+      },
+      "rows": [
+        {
+          "name": "mode",
+          "label": {
+            "pt": "Selecionar efeito",
+            "en": "Select effect"
+          },
+          "ui": "select"
+        }
+      ]
+    },
+    {
+      "title": {
+        "pt": "Variar fontes",
+        "en": "Random fonts"
+      },
+      "when": {
+        "name": "mode",
+        "index": 0
+      },
+      "rows": [
+        "step_rf",
+        "rf_char",
+        "size_var"
+      ]
+    },
+    {
+      "title": {
+        "pt": "Máquina de escrever e embaralhar",
+        "en": "Typewriter and unscramble"
+      },
+      "when": {
+        "name": "mode",
+        "index": [
+          1,
+          2
+        ]
+      },
+      "rows": [
+        "step_tu",
+        "speed_tu",
+        "dyn_jump"
+      ]
+    },
+    {
+      "title": {
+        "pt": "Símbolos",
+        "en": "Symbols"
+      },
+      "when": {
+        "name": "mode",
+        "index": 3
+      },
+      "rows": [
+        "step_sym"
+      ]
+    },
+    {
+      "title": {
+        "pt": "Inverter letras",
+        "en": "Invert letters"
+      },
+      "when": {
+        "name": "mode",
+        "index": 4
+      },
+      "rows": [
+        {
+          "name": "inv_dir",
+          "ui": "segmented"
+        }
+      ]
+    }
+  ],
+  "loop": true
 }

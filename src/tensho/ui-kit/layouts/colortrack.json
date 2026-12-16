@@ -1,0 +1,59 @@
+{
+  "remember": "rem_trk",
+  "sections": [
+    {
+      "title": {
+        "pt": "Ponto de referência",
+        "en": "Reference point"
+      },
+      "rows": [
+        {
+          "type": "frame",
+          "x": "pixX",
+          "y": "pixY",
+          "fields": [
+            {
+              "name": "pixX",
+              "label": "X"
+            },
+            {
+              "name": "pixY",
+              "label": "Y"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": {
+        "pt": "Aplicar em",
+        "en": "Apply to"
+      },
+      "rows": [
+        {
+          "name": "c1"
+        },
+        {
+          "name": "c2"
+        },
+        {
+          "name": "c3"
+        },
+        {
+          "name": "c4"
+        }
+      ]
+    },
+    {
+      "title": {
+        "pt": "Opções",
+        "en": "Options"
+      },
+      "rows": [
+        {
+          "name": "smooth"
+        }
+      ]
+    }
+  ]
+}

@@ -171,6 +171,8 @@
       if (it.names) it.names.forEach((n) => out.push(n));
       if (it.preview) H.previewNames(it.preview, out);
       if (it.type === 'curve' && it.hide) Object.keys(it.hide).forEach((n) => out.push(n));
+      if (it.type === 'ease') it.names.forEach((n) => out.push(n));
+      if (it.type === 'frame') { out.push(it.x); out.push(it.y); (it.fields || []).forEach(walk); }
       (it.reveals || []).forEach(walk);
       (it.rows || []).forEach(walk);
     };
@@ -184,6 +186,7 @@
 
   H.previewNames = function (p, out) {
     (p.colors || []).forEach((n) => out.push(n));
+    (p.styles || []).forEach((n) => out.push(n));
     Object.keys(p.enabled || {}).forEach((k) => out.push(p.enabled[k]));
     if (p.when) out.push(p.when);
   };
@@ -215,7 +218,8 @@
     const plan = { sections: [], remember: null, extras: [], notes: [], previews: [], links: (layout.links || []).slice(), hidden: [] };
     const parsePreview = (p) => {
       const o = {
-        colors: p.colors.map((n) => byName.get(n)),
+        colors: (p.styles || p.colors).map((n) => byName.get(n)),
+        styleKey: p.styles ? (p.key || 'c1') : null,
         enabled: Object.keys(p.enabled || {}).map((n) => [byName.get(n), byName.get(p.enabled[n])]),
         when: p.when ? byName.get(p.when) : null,
         caption: H.tr(p.label, lang) || '',
@@ -235,16 +239,27 @@
         const presets = (e.presets || []).map((p) => ({ label: H.tr(p.label, lang) || '', v: p.v.slice() }));
         return { kind: 'curve', controls: cs, hide, presets, label: H.tr(e.label, lang) || '', hint: H.tr(e.hint, lang) || '' };
       }
+      if (e.type === 'ease') {
+        const cs = e.names.map((n) => byName.get(n));
+        cs.forEach((c) => used.add(c));
+        return { kind: 'ease', controls: cs, label: H.tr(e.label, lang) || '' };
+      }
+      if (e.type === 'frame') {
+        const cx = byName.get(e.x), cy = byName.get(e.y);
+        used.add(cx); used.add(cy);
+        return { kind: 'frame', cx, cy, fields: (e.fields || []).map(item), label: H.tr(e.label, lang) || '' };
+      }
       if (e.pair) {
         const cs = e.pair.map((n) => byName.get(n));
         cs.forEach((c) => used.add(c));
         const caps = (e.captions || []).map((x) => H.tr(x, lang) || '');
-        return { kind: 'pair', controls: cs, label: H.tr(e.label, lang) != null ? H.tr(e.label, lang) : H.labelFor(cs[0], controls), arrow: e.arrow !== false, unit: H.tr(e.unit, lang) || '', captions: caps };
+        return { kind: 'pair', controls: cs, label: H.tr(e.label, lang) != null ? H.tr(e.label, lang) : H.labelFor(cs[0], controls), arrow: e.arrow !== false, unit: H.tr(e.unit, lang) || '', captions: caps, mode: e.mode || null };
       }
       const c = byName.get(e.name);
       used.add(c);
       const it = { kind: c.cls === 'checkbox' ? 'switch' : 'field', control: c, label: labelOf(c, e.label), ui: e.ui || '', range: e.range || null, unit: H.tr(e.unit, lang) || '', hint: H.tr(e.hint, lang) || '' };
       if (it.kind === 'switch') it.reveals = (e.reveals || []).map(item);
+      if (e.mode) it.mode = e.mode;
       return it;
     };
     const topPreviews = H.previewList(layout).map(parsePreview);
@@ -254,6 +269,13 @@
     }
     for (const n of Object.keys(layout.hide || {})) { const c = byName.get(n); used.add(c); plan.hidden.push({ control: c, mode: layout.hide[n] }); }
     if (layout.remember) { plan.remember = byName.get(layout.remember); used.add(plan.remember); }
+    else {
+      // sem `remember` no layout: o "Lembrar último" (pelo rótulo ou pelo nome rem_*) vai para o rodapé mesmo assim
+      const rc = H.findRemember(controls);
+      if (rc) { plan.remember = rc; used.add(rc); }
+    }
+    plan.modes = layout.modes || null;
+    plan.loop = !!layout.loop;
     for (const c of controls) {
       if (c.cls === 'label') continue;
       if (!used.has(c)) plan.extras.push({ kind: c.cls === 'checkbox' ? 'switch' : 'field', control: c, label: H.labelFor(c, controls), ui: '', range: null, unit: '', hint: '', reveals: [] });
@@ -475,6 +497,102 @@
   /** Interpola os 4 números (para animar a troca de predefinição). */
   H.lerpCurve = function (a, b, p) { return a.map((x, i) => x + (b[i] - x) * p); };
 
+  /* ---------- 2.9: Lembrar último no rodapé, famílias de layout, modos e prévia em loop ---------- */
+
+  /** O checkbox "Lembrar último" do diálogo: pelo rótulo (pt/en) ou pelo nome rem / rem_*. */
+  H.findRemember = function (controls) {
+    const want = ['lembrarultimo', 'rememberlast'];
+    return controls.find((c) => c.cls === 'checkbox' && (/^rem(_|$)/.test(c.name || '') || want.includes(H.norm(H.stripMnemonic(c.label || ''))))) || null;
+  };
+
+  /**
+   * Layout e plano para o diálogo. O Lua das ferramentas não diz em que modo está (Gradient: Cores/Estilos, Curves:
+   * Simples/Bézier): se o layout do id não bate com os controles, tenta os outros da mesma `family`.
+   * Devolve { id, layout, plan } (plan null = layout `auto`: grade do Lua com os extras do kit) ou null.
+   */
+  H.pickPlan = function (layouts, id, title, controls, lang) {
+    const first = H.pickLayout(layouts, id, title);
+    if (!first) return null;
+    const idOf = (l) => Object.keys(layouts).find((k) => layouts[k] === l);
+    if (first.auto) return { id: idOf(first), layout: first, plan: null };
+    let plan = H.buildPlan(first, controls, lang);
+    if (plan) return { id: idOf(first), layout: first, plan };
+    if (first.family) {
+      for (const k of Object.keys(layouts)) {
+        const l = layouts[k];
+        if (l === first || l.family !== first.family) continue;
+        plan = H.buildPlan(l, controls, lang);
+        if (plan) return { id: k, layout: l, plan };
+      }
+    }
+    return null;
+  };
+
+  /** Modos do layout (um dropdown no topo no lugar de botões do Lua) resolvidos contra os botões; null se algum não existe. */
+  H.resolveModes = function (modes, buttons, lang) {
+    if (!modes || !Array.isArray(modes.options) || modes.options.length < 2) return null;
+    const opts = [];
+    for (const o of modes.options) {
+      const bi = buttons.findIndex((b) => H.matchButton(b, o.button));
+      if (bi < 0) return null;
+      opts.push({ label: H.tr(o.label, lang) || '', button: bi });
+    }
+    return { label: H.tr(modes.label, lang) || '', options: opts, apply: opts[0].button, hidden: opts.slice(1).map((o) => o.button) };
+  };
+
+  /** A linha do `mode` aparece no modo `index`? (`mode` ausente = sempre) */
+  H.modeShows = function (mode, index) { return !mode || (Array.isArray(mode) ? mode.includes(index) : mode === index); };
+
+  /** Índices dos botões "Voltar" (o rótulo que o loader manda em `back`). */
+  H.backButtons = function (buttons, back) {
+    if (!back) return [];
+    return buttons.map((b, i) => (b.label === back || b.caption === back ? i : -1)).filter((i) => i >= 0);
+  };
+
+  /** Botões escondidos do rodapé: modos, abas e o Voltar que só leva ao menu (o Voltar de uma aba continua sendo a aba). */
+  H.hiddenButtons = function (buttons, back, tabs, modes, tabsDeclaredButUnknown, activeLocal) {
+    const out = new Set();
+    const tabBtns = new Set();
+    if (tabs) {
+      if (tabs.kind === 'switch') { tabs.hidden.forEach((i) => out.add(i)); tabs.tabs.forEach((t) => { if (t.button >= 0) tabBtns.add(t.button); }); }
+      else H.localHidden(tabs, activeLocal).forEach((i) => out.add(i));
+    }
+    if (modes) modes.hidden.forEach((i) => out.add(i));
+    if (!tabsDeclaredButUnknown) H.backButtons(buttons, back).forEach((i) => { if (!tabBtns.has(i)) out.add(i); });
+    return out;
+  };
+
+  /** Progresso do easing do Curves simples: mesmas contas de private_interpolate_ease (índice 0 linear, 1 in, 2 out, 3 in-out). */
+  H.easeFn = function (index, cubic) {
+    return (t) => {
+      if (index === 1) return cubic ? t * t * t : t * t;
+      if (index === 2) return cubic ? 1 - Math.pow(1 - t, 3) : t * (2 - t);
+      if (index === 3) {
+        if (cubic) return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+      }
+      return t;
+    };
+  };
+
+  /** Quadro do período de `n` quadros que dura `period` ms, no instante `elapsed` (loop). */
+  H.loopIndex = function (elapsed, period, n) {
+    if (n <= 0 || period <= 0) return 0;
+    const ph = ((elapsed % period) + period) % period;
+    return Math.min(n - 1, Math.floor((ph / period) * n));
+  };
+
+  /** Pixel clicado na imagem (w x h em px de tela) -> coordenadas do script (PlayRes px x py). */
+  H.framePoint = function (cx, cy, w, h, px, py) {
+    if (w <= 0 || h <= 0) return null;
+    return [Math.max(0, Math.min(px, Math.round((cx / w) * px))), Math.max(0, Math.min(py, Math.round((cy / h) * py)))];
+  };
+
+  /** Posição (em % da imagem) do ponto (x,y) do script. */
+  H.framePercent = function (x, y, px, py) {
+    return [Math.max(0, Math.min(100, (x / px) * 100)), Math.max(0, Math.min(100, (y / py) * 100))];
+  };
+
   if (typeof module !== 'undefined' && module.exports) module.exports = { H };
   if (typeof window === 'undefined' || !window.chrome || !window.chrome.webview) {
     if (typeof module !== 'undefined') return;
@@ -488,6 +606,8 @@
   let previewSeq = 0;
   const colorWaiting = new Map();
   let colorSeq = 0;
+  const frameWaiting = new Map();
+  let frameSeq = 0;
 
   function applyTheme(ui) {
     if (!ui) return;
@@ -521,6 +641,11 @@
     } else if (m.type === 'color') {
       const f = colorWaiting.get(m.id);
       if (f) { colorWaiting.delete(m.id); f(m.value); }
+    } else if (m.type === 'render_result') {
+      if (root.__tensho_loop) root.__tensho_loop.onResult(m);
+    } else if (m.type === 'frame_result') {
+      const f = frameWaiting.get(m.id);
+      if (f) { frameWaiting.delete(m.id); f(m); }
     } else if (m.type === 'dialog') {
       if (root.__tensho_load && m.dialog) root.__tensho_load(m.dialog);
     } else if (m.type === 'theme') {
@@ -561,6 +686,7 @@
 
   const lang = init.lang === 'pt' ? 'pt' : 'en';
   const getters = new Map();   // controle -> () => valor
+  const setters = new Map();   // controle -> (valor) => void (só os numéricos: o clique na imagem do Color Tracker preenche X e Y)
   const focusables = [];
   const nodes = new Map();     // controle -> nó raiz (para o layout mostrar/esconder)
   const reduceMotion = () => !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -598,6 +724,7 @@
     arrows.append(up, down);
     box.append(input, arrows);
     getters.set(c, () => { commit(); return value; });
+    setters.set(c, (v) => { value = H.clamp(isInt ? Math.round(v) : v, c.min, c.max); show(); box.dispatchEvent(new Event('change', { bubbles: true })); });
     focusables.push(input);
     if (!range) { show(); return box; }
     // slider (faixa "suave" do layout; o campo continua aceitando qualquer valor dentro de min/max do diálogo)
@@ -770,25 +897,26 @@
   function buildCurve(item) {
     const cs = item.controls;
     let v = H.clampCurve(cs.map((c) => Number(c.value) || 0));
-    const U = 128, PX = 12, PY = 12;
+    const UX = 232, UY = 150, PX = 14, PY = 14;   // ~260 px de largura (quadrado 0..1 com 232 px)
     const X0 = -0.04, X1 = 1.04, Y0 = -0.7, Y1 = 1.7;
-    const W = Math.round((X1 - X0) * U + 2 * PX), Hh = Math.round((Y1 - Y0) * U + 2 * PY);
-    const gx = (x) => PX + (x - X0) * U, gy = (y) => PY + (Y1 - y) * U;
+    const W = Math.round((X1 - X0) * UX + 2 * PX), Hh = Math.round((Y1 - Y0) * UY + 2 * PY);
+    const gx = (x) => PX + (x - X0) * UX, gy = (y) => PY + (Y1 - y) * UY;
 
     const box = el('div', 'curve');
     const plot = el('div', 'curve-plot');
     const svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + Hh, width: W, height: Hh, class: 'curve-svg', role: 'img' });
     // grade: quadrado 0..1 com divisões de 0,25; fora dele, a área de overshoot
-    svg.append(sv('rect', { x: gx(0), y: gy(1), width: U, height: U, class: 'curve-box' }));
+    svg.append(sv('rect', { x: gx(0), y: gy(1), width: UX, height: UY, class: 'curve-box' }));
     for (let i = 0; i <= 4; i++) {
       svg.append(sv('line', { x1: gx(i / 4), y1: gy(0), x2: gx(i / 4), y2: gy(1), class: 'curve-grid' }));
       svg.append(sv('line', { x1: gx(0), y1: gy(i / 4), x2: gx(1), y2: gy(i / 4), class: 'curve-grid' }));
     }
     svg.append(sv('line', { x1: gx(0), y1: gy(0), x2: gx(1), y2: gy(1), class: 'curve-diag' }));
     const hl1 = sv('line', { class: 'curve-arm' }), hl2 = sv('line', { class: 'curve-arm' });
+    const end0 = sv('circle', { cx: gx(0), cy: gy(0), r: 4, class: 'curve-end' }), end1 = sv('circle', { cx: gx(1), cy: gy(1), r: 4, class: 'curve-end' });
     const path = sv('path', { class: 'curve-path' });
     const ballDot = sv('circle', { r: 5, class: 'curve-ball' });
-    svg.append(hl1, hl2, path, ballDot);
+    svg.append(hl1, hl2, path, end0, end1, ballDot);
     const mkHandle = (k) => {
       const h = sv('circle', { r: 7, class: 'curve-handle h' + k, tabindex: '0', role: 'slider', 'aria-label': 'P' + k });
       svg.append(h);
@@ -798,6 +926,7 @@
     const rail = el('div', 'curve-rail');
     const railBall = el('i');
     rail.append(railBall);
+    rail.style.setProperty('--r0', (gy(0) - 5) + 'px');
     plot.append(svg, rail);
 
     const side = el('div', 'curve-side');
@@ -857,7 +986,7 @@
     const placeBall = (x) => {
       const y = H.bezierY(x, v[0], v[1], v[2], v[3]);
       ballDot.setAttribute('cx', gx(x)); ballDot.setAttribute('cy', gy(y));
-      railBall.style.transform = 'translateY(' + (-y * U) + 'px)';
+      railBall.style.transform = 'translateY(' + (-y * UY) + 'px)';
     };
     const tick = (ts) => {
       raf = 0;
@@ -884,7 +1013,7 @@
     const toUnits = (ev) => {
       const r = svg.getBoundingClientRect();
       const px = (ev.clientX - r.left) * (W / r.width), py = (ev.clientY - r.top) * (Hh / r.height);
-      return [X0 + (px - PX) / U, Y1 - (py - PY) / U];
+      return [X0 + (px - PX) / UX, Y1 - (py - PY) / UY];
     };
     const wire = (h, ix) => {
       // o arraste ouve a janela (não depende da captura do ponteiro, que alguns hospedeiros soltam)
@@ -954,6 +1083,198 @@
     return box;
   }
 
+
+  /* ---------- easing do Curves simples (gráfico só de leitura) ---------- */
+  function buildEase(item) {
+    const [cMode, cCubic] = item.controls;
+    const UX = 232, UY = 150, PX = 14, PY = 14, X0 = -0.04, X1 = 1.04, Y0 = -0.1, Y1 = 1.1;
+    const W = Math.round((X1 - X0) * UX + 2 * PX), Hh = Math.round((Y1 - Y0) * UY + 2 * PY);
+    const gx = (x) => PX + (x - X0) * UX, gy = (y) => PY + (Y1 - y) * UY;
+    const box = el('div', 'curve ease');
+    const plot = el('div', 'curve-plot');
+    const svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + Hh, width: W, height: Hh, class: 'curve-svg', role: 'img', 'aria-label': item.label || 'easing' });
+    svg.append(sv('rect', { x: gx(0), y: gy(1), width: UX, height: UY, class: 'curve-box' }));
+    for (let i = 0; i <= 4; i++) {
+      svg.append(sv('line', { x1: gx(i / 4), y1: gy(0), x2: gx(i / 4), y2: gy(1), class: 'curve-grid' }));
+      svg.append(sv('line', { x1: gx(0), y1: gy(i / 4), x2: gx(1), y2: gy(i / 4), class: 'curve-grid' }));
+    }
+    svg.append(sv('line', { x1: gx(0), y1: gy(0), x2: gx(1), y2: gy(1), class: 'curve-diag' }));
+    const path = sv('path', { class: 'curve-path' });
+    const ball = sv('circle', { r: 5, class: 'curve-ball' });
+    svg.append(path, ball);
+    plot.append(svg);
+    const bar = el('div', 'curve-bar');
+    const pauseBtn = el('button', 'curve-pause', { type: 'button' });
+    bar.append(pauseBtn);
+    box.append(plot, bar);
+    const fn = () => {
+      const g = getters.get(cMode), gc = getters.get(cCubic);
+      const idx = Math.max(0, (cMode.items || []).indexOf(g ? g() : cMode.value));
+      return H.easeFn(idx, !!(gc && gc()));
+    };
+    const draw = () => {
+      const f = fn();
+      let d = '';
+      for (let i = 0; i <= 48; i++) { const x = i / 48; d += (i ? ' L' : 'M') + gx(x).toFixed(1) + ' ' + gy(f(x)).toFixed(1); }
+      path.setAttribute('d', d);
+    };
+    let paused = reduceMotion(), raf = 0, t0 = 0;
+    const PERIOD = 1700, HOLD = 450;
+    const place = (x) => { ball.setAttribute('cx', gx(x)); ball.setAttribute('cy', gy(fn()(x))); };
+    const tick = (ts) => {
+      raf = 0;
+      if (paused || !box.isConnected) return;
+      if (!t0) t0 = ts;
+      place(Math.min(1, ((ts - t0) % (PERIOD + HOLD)) / PERIOD));
+      raf = requestAnimationFrame(tick);
+    };
+    const setPaused = (p) => {
+      paused = p;
+      pauseBtn.innerHTML = p ? ICON_PLAY : ICON_PAUSE;
+      pauseBtn.setAttribute('aria-pressed', String(p));
+      pauseBtn.title = p ? (lang === 'pt' ? 'Reproduzir a bolinha' : 'Play the ball') : (lang === 'pt' ? 'Pausar a bolinha' : 'Pause the ball');
+      if (!p) { t0 = 0; if (!raf) raf = requestAnimationFrame(tick); } else place(1);
+    };
+    pauseBtn.addEventListener('click', () => setPaused(!paused));
+    // o desenho acompanha o dropdown e o interruptor (que o kit cria depois: ouve o formulário)
+    box.refresh = () => { draw(); if (paused) place(1); };
+    box.dataset.ease = item.controls.map((c) => c.name).join(',');
+    queueMicrotask(() => { box.refresh(); setPaused(paused); });
+    return box;
+  }
+
+  /* ---------- quadro do vídeo com mira (Color Tracker) ---------- */
+  /** Imagem do quadro atual do vídeo ao lado dos campos X e Y. Clicar nela preenche os campos com o pixel, em coordenadas do
+   *  script (PlayRes), e mostra a mira. Sem vídeo a imagem some e os campos continuam. */
+  function buildFrame(item) {
+    const wrap = el('div', 'framebox');
+    wrap.hidden = true;
+    const stage = el('div', 'frame-stage');
+    const img = el('img', 'frame-img', { alt: '', draggable: 'false' });
+    const cross = el('div', 'frame-cross');
+    stage.append(img, cross);
+    wrap.append(stage);
+    let px = 1920, py = 1080;
+    const place = () => {
+      const gx = getters.get(item.cx), gy = getters.get(item.cy);
+      if (!gx || !gy) return;
+      const [a, b] = H.framePercent(Number(gx()), Number(gy()), px, py);
+      cross.style.left = a + '%'; cross.style.top = b + '%';
+    };
+    stage.addEventListener('click', (e) => {
+      const r = img.getBoundingClientRect();
+      const pt = H.framePoint(e.clientX - r.left, e.clientY - r.top, r.width, r.height, px, py);
+      if (!pt) return;
+      const sx = setters.get(item.cx), sy = setters.get(item.cy);
+      if (sx) sx(pt[0]);
+      if (sy) sy(pt[1]);
+      place();
+    });
+    wrap.refresh = place;
+    const id = ++frameSeq;
+    frameWaiting.set(id, (m) => {
+      if (!m.ok || !m.img) return;   // sem vídeo: a imagem some
+      px = m.px || px; py = m.py || py;
+      img.src = m.img;
+      stage.style.aspectRatio = m.w + ' / ' + m.h;
+      wrap.hidden = false;
+      place();
+      remeasure();
+    });
+    post({ type: 'frame', id });
+    wrap.dataset.frame = '1';
+    return wrap;
+  }
+
+  /* ---------- prévia em loop (2.9) ---------- */
+  /** A linha selecionada com o efeito aplicado, em loop: o C++ roda a ferramenta numa caixa de areia e desenha os quadros
+   *  (render_result). Os quadros antigos ficam na tela até os novos chegarem; ~300 ms depois da última mudança pede de novo. */
+  function createLoop() {
+    const node = el('div', 'lprev');
+    const stage = el('div', 'lprev-stage');
+    const canvas = el('canvas', 'lprev-canvas');
+    const busy = el('i', 'lprev-busy');
+    const msg = el('div', 'lprev-msg');
+    const pauseBtn = el('button', 'lprev-pause', { type: 'button' });
+    stage.append(canvas, busy, msg, pauseBtn);
+    node.append(stage);
+    const ctx = canvas.getContext('2d');
+    const L = { node, bound: null };
+    let imgs = [], period = 1000, t0 = 0, paused = reduceMotion(), raf = 0, seq = 0, timer = 0, shown = -1;
+    node.dataset.state = 'idle';
+
+    const draw = (i) => {
+      if (!imgs.length) return;
+      i = Math.max(0, Math.min(imgs.length - 1, i));
+      if (i === shown) return;
+      shown = i;
+      ctx.drawImage(imgs[i], 0, 0, canvas.width, canvas.height);
+    };
+    const tick = (ts) => {
+      raf = 0;
+      if (paused || !node.isConnected) return;
+      if (!t0) t0 = ts;
+      draw(H.loopIndex(ts - t0, period, imgs.length));
+      raf = requestAnimationFrame(tick);
+    };
+    const setPaused = (p) => {
+      paused = p;
+      pauseBtn.innerHTML = p ? ICON_PLAY : ICON_PAUSE;
+      pauseBtn.setAttribute('aria-pressed', String(p));
+      pauseBtn.title = p ? (lang === 'pt' ? 'Reproduzir a prévia' : 'Play the preview') : (lang === 'pt' ? 'Pausar a prévia' : 'Pause the preview');
+      if (!p) { t0 = 0; if (!raf && imgs.length) raf = requestAnimationFrame(tick); }
+      else if (imgs.length) draw(Math.floor(imgs.length / 2));   // parada: mostra o quadro do meio
+    };
+    pauseBtn.addEventListener('click', () => setPaused(!paused));
+    setPaused(paused);
+
+    const text = (pt, en) => (lang === 'pt' ? pt : en);
+    L.send = () => {
+      timer = 0;
+      if (!L.bound || sent) return;
+      seq += 1;
+      busy.classList.add('on');
+      node.dataset.state = 'busy';
+      post({ type: 'render', id: seq, button: L.bound.button(), values: L.bound.collect() });
+    };
+    /** Agenda um pedido novo depois de `delay` ms sem mudanças. */
+    L.schedule = (delay) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(L.send, delay == null ? 300 : delay);
+    };
+    L.onResult = (m) => {
+      if (m.id !== seq) return;   // resposta de um pedido que já foi trocado por outro
+      busy.classList.remove('on');
+      if (!m.ok) {
+        node.dataset.state = 'error';
+        node.dataset.error = String(m.error || '');
+        msg.textContent = text('Prévia indisponível', 'Preview unavailable');
+        msg.hidden = false;
+        return;
+      }
+      const list = (m.frames || []).map((u) => { const im = new Image(); im.src = u; return im; });
+      Promise.all(list.map((im) => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()))).then(() => {
+        if (m.id !== seq || !list.length) return;
+        imgs = list;
+        period = Math.max(300, m.ms || 1000);
+        if (canvas.width !== m.w || canvas.height !== m.h) { canvas.width = m.w; canvas.height = m.h; }
+        stage.style.aspectRatio = m.w + ' / ' + m.h;
+        shown = -1;
+        msg.hidden = true;
+        node.dataset.state = 'ok';
+        node.dataset.frames = String(list.length);
+        node.dataset.took = String(m.took || 0);
+        if (paused) draw(Math.floor(list.length / 2));
+        else { draw(H.loopIndex(performance.now() - t0, period, list.length)); if (!raf) { t0 = performance.now(); raf = requestAnimationFrame(tick); } }
+        remeasure();
+      });
+    };
+    L.close = () => { if (timer) clearTimeout(timer); timer = 0; if (raf) cancelAnimationFrame(raf); raf = 0; };
+    msg.hidden = true;
+    canvas.width = 560; canvas.height = 315;
+    return L;
+  }
+
   /* ---------- prévia do gradiente ---------- */
   function buildPreview(pv) {
     const wrap = el('div', 'gprev', { 'aria-hidden': 'true' });
@@ -969,8 +1290,16 @@
         const sw = gate.get(c);
         if (sw) { const g = getters.get(sw); if (!(g && g())) continue; }
         const g = getters.get(c);
-        if (g) cols.push(String(g()).slice(0, 7));
+        if (!g) continue;
+        let v = String(g());
+        if (pv.styleKey) {   // dropdown de estilos: a cor do estilo escolhido (o C++ manda dialog.styles)
+          const st = dialog.styles && dialog.styles[v];
+          if (!st) continue;
+          v = st[pv.styleKey];
+        }
+        cols.push(String(v).slice(0, 7));
       }
+      if (pv.styleKey && !dialog.styles) wrap.hidden = true;
       bar.style.background = H.gradientCss(cols, { cycle: pv.cycle, span: pv.span });
       wrap.dataset.colors = cols.join(',');
     };
@@ -1011,7 +1340,9 @@
 
   /* ---------- layout automático (grade do Lua, com colunas melhores) ---------- */
   function renderAuto() {
-    const controls = dialog.controls.filter((c) => !(H.isDecorTitle(c, dialog.controls) && dialog.title));   // o título já está na barra
+    const all = dialog.controls.filter((c) => !(H.isDecorTitle(c, dialog.controls) && dialog.title));   // o título já está na barra
+    const rc = H.findRemember(all);   // "Lembrar último" vai para o rodapé, à esquerda
+    const controls = rc ? all.filter((c) => c !== rc) : all;
     const ncols = H.columns(controls);
     const form = el('div', 'form');
     const grid = el('div', 'grid');
@@ -1023,13 +1354,20 @@
       grid.append(n);
     }
     form.append(grid);
-    return { form, remember: null, setTab: null };
+    let remember = null;
+    if (rc) {
+      remember = createNode(rc, ncols, all, { layout: true });
+      remember.classList.add('remember');
+    }
+    return { form, remember, setTab: null, getMode: null };
   }
 
   /* ---------- layout por ferramenta ---------- */
-  function renderLayout(plan, tabs) {
+  function renderLayout(plan, tabs, modes) {
     const form = el('div', 'form layout');
     const conditional = [];
+    const modeRows = [];
+    let modeIndex = 0;
     const ctrlNode = (c, extra) => createNode(c, 2, dialog.controls, Object.assign({ layout: true }, extra || {}));
     const unitNode = (text) => { const u = el('span', 'unit'); u.textContent = text; return u; };
     const pairNode = (it) => {
@@ -1058,8 +1396,23 @@
     };
     const wide = (it) => it.kind === 'pair' ? it.controls.length >= 3 : (it.reveals || []).some(wide);   // várias amostras de cor na linha: o rótulo fica estreito
     const row = (it) => {
+      const r = row0(it);
+      if (it.mode) modeRows.push({ r, mode: it.mode });
+      return r;
+    };
+    const row0 = (it) => {
       if (it.kind === 'preview') { const r = el('div', 'row prevrow'); r.append(makePreview(it.pv)); return r; }
       if (it.kind === 'curve') { const r = el('div', 'row curverow'); r.append(buildCurve(it)); return r; }
+      if (it.kind === 'ease') { const r = el('div', 'row curverow'); const e = buildEase(it); previews.push(e); r.append(e); return r; }
+      if (it.kind === 'frame') {
+        const r = el('div', 'row framerow');
+        const fb = buildFrame(it);
+        const fields = el('div', 'framefields');
+        for (const f of it.fields) fields.append(row(f));
+        previews.push(fb);
+        r.append(fb, fields);
+        return r;
+      }
       if (it.kind === 'switch') {
         const r = el('div', 'row switchrow' + (wide(it) ? ' wide' : ''));
         const sw = ctrlNode(it.control, { label: it.label });
@@ -1087,6 +1440,18 @@
     };
     // faixas de prévia (gradiente): acima das seções
     const previews = [];
+    if (modes) {
+      // dropdown de modos no topo (no lugar dos botões Karaoke/ReverseK do Lua): o botão Aplicar aperta o do modo escolhido
+      const bar = el('div', 'modebar');
+      const lab = el('span', 'modelabel'); lab.textContent = modes.label;
+      const sel = el('select', null, { 'aria-label': modes.label });
+      modes.options.forEach((o, i) => { const op = el('option'); op.value = String(i); op.textContent = o.label; sel.append(op); });
+      sel.addEventListener('change', () => { modeIndex = Number(sel.value) || 0; applyModes(); });
+      bar.append(lab, sel);
+      form.append(bar);
+      focusables.push(sel);
+    }
+    const applyModes = () => { for (const m of modeRows) m.r.hidden = !H.modeShows(m.mode, modeIndex); remeasure(); };
     const makePreview = (pv) => { const w = buildPreview(pv); previews.push(w); return w; };
     if (plan.topPreviews.length) {
       const pbox = el('div', 'gprevs');
@@ -1123,6 +1488,7 @@
       }
     };
     const refreshPreviews = () => previews.forEach((p) => p.refresh());
+    for (const m of modeRows) m.r.hidden = !H.modeShows(m.mode, modeIndex);
     // links: ligar um interruptor liga outro (ligar a cor de entrada/saída liga "Alpha/Cor"); desligar não desliga o outro
     const nodeByName = new Map();
     for (const [c, n] of nodes) if (c.name) nodeByName.set(c.name, n);
@@ -1149,11 +1515,13 @@
     return {
       form, remember,
       setTab: tabs && tabs.kind === 'local' ? (i) => { activeTab = i; evalWhen(); } : null,
+      getMode: modes ? () => modeIndex : null,
     };
   }
 
   let remeasure = () => {};
   let tabsEl = null;                 // a faixa de abas sobrevive à troca de diálogo (o indicador desliza em vez de recomeçar)
+  let loopObj = null;                // a prévia em loop também sobrevive (quadros antigos até os novos chegarem)
   let cur = { roles: { enter: -1, esc: -1, primary: -1 }, enterIndex: () => -1 };
   let keysBound = false;
   let focusTabs = false;
@@ -1173,7 +1541,7 @@
         const en = cur.enterIndex();
         if (en >= 0) { e.preventDefault(); submit(en); }
       } else if (e.key === 'Tab') {
-        const all = Array.from(document.querySelectorAll('input:not([type=hidden]), select, textarea, button.btn, button.swatch, button.curve-chip, button.curve-pause, button.seg-opt[tabindex="0"], .curve-handle'))
+        const all = Array.from(document.querySelectorAll('input:not([type=hidden]), select, textarea, button.btn, button.swatch, button.curve-chip, button.curve-pause, button.lprev-pause, button.seg-opt[tabindex="0"], .curve-handle'))
           .filter((n) => (n.offsetParent !== null || n instanceof SVGElement || n === document.activeElement) && !n.closest('[hidden]'));
         if (!all.length) return;
         const first = all[0], last = all[all.length - 1];
@@ -1184,22 +1552,26 @@
   }
 
   function render() {
-    getters.clear(); nodes.clear(); focusables.length = 0;
+    getters.clear(); setters.clear(); nodes.clear(); focusables.length = 0;
     sent = false;
     document.documentElement.classList.remove('busy');
     document.documentElement.classList.remove('has-layout');
     document.title = dialog.title || '';
     const controls = dialog.controls;
-    const layout = H.pickLayout(root.__tensho_layouts, dialog.layout, dialog.title || (controls.find((c) => H.isTitle(c, H.columns(controls), controls)) || {}).label);
-    const plan = layout ? H.buildPlan(layout, controls, lang) : null;
-    const tabs = plan ? H.resolveTabs(layout, dialog.buttons, dialog.layout || '', lang) : null;
-    const { form, remember, setTab } = plan ? renderLayout(plan, tabs) : renderAuto();
+    const picked = H.pickPlan(root.__tensho_layouts, dialog.layout, dialog.title || (controls.find((c) => H.isTitle(c, H.columns(controls), controls)) || {}).label, controls, lang);
+    const layout = picked ? picked.layout : null;
+    const plan = picked ? picked.plan : null;
+    const tabs = plan ? H.resolveTabs(layout, dialog.buttons, picked.id || dialog.layout || '', lang) : null;
+    const modes = plan && plan.modes ? H.resolveModes(plan.modes, dialog.buttons, lang) : null;
+    const { form, remember, setTab, getMode } = plan ? renderLayout(plan, tabs, modes) : renderAuto();
     if (plan) document.documentElement.classList.add('has-layout');
+    const tabsUnknown = !!(layout && layout.tabs && !tabs);   // abas declaradas que não deu para reconhecer: os botões voltam ao rodapé
 
     const roles = H.buttonRoles(dialog.buttons);
     const btns = [];
     let activeLocal = tabs && tabs.kind === 'local' ? tabs.active : -1;
-    const hiddenNow = () => (tabs ? (tabs.kind === 'switch' ? tabs.hidden : H.localHidden(tabs, activeLocal)) : []);
+    const modeButton = () => modes.options[getMode ? getMode() : 0].button;
+    const hiddenNow = () => H.hiddenButtons(dialog.buttons, dialog.back, tabs, modes, tabsUnknown, activeLocal);
     const primaryNow = () => {
       if (tabs && tabs.kind === 'local' && tabs.tabs[activeLocal].apply >= 0) return tabs.tabs[activeLocal].apply;
       return roles.primary;
@@ -1213,7 +1585,7 @@
       btn.textContent = H.stripMnemonic(b.caption || b.label);
       btn.dataset.index = String(i);
       btn.dataset.id = b.id;
-      btn.addEventListener('click', () => submit(i));
+      btn.addEventListener('click', () => submit(modes && i === modes.apply ? modeButton() : i));
       btns[i] = btn;
       footer.append(btn);
     });
@@ -1224,7 +1596,7 @@
     paintButtons();
     cur = {
       roles,
-      enterIndex: () => (tabs && tabs.kind === 'local' && tabs.tabs[activeLocal].apply >= 0 ? tabs.tabs[activeLocal].apply : roles.enter),
+      enterIndex: () => (modes ? modeButton() : tabs && tabs.kind === 'local' && tabs.tabs[activeLocal].apply >= 0 ? tabs.tabs[activeLocal].apply : roles.enter),
     };
     bindKeys();
 
@@ -1253,12 +1625,26 @@
     }
     tabsEl = bar;
 
+    // prévia em loop no topo (a ferramenta passou uma função de prévia e o layout pede): o nó sobrevive à troca de modo,
+    // então os quadros antigos continuam na tela até os novos chegarem
+    const wantLoop = !!(dialog.preview && layout && layout.loop);
+    if (wantLoop) {
+      if (!loopObj) { loopObj = createLoop(); root.__tensho_loop = loopObj; }
+      loopObj.bound = { collect, button: () => { const e = cur.enterIndex(); return e >= 0 ? e : roles.primary; } };
+      const again = () => loopObj.schedule();
+      form.addEventListener('input', again);
+      form.addEventListener('change', again);
+    }
+    else if (loopObj) { loopObj.close(); loopObj = null; root.__tensho_loop = null; }
+
     const app = document.getElementById('app');
     app.replaceChildren();
     if (bar) app.append(bar);
+    if (wantLoop) app.append(loopObj.node);
     app.append(form);
     if (dialog.buttons.length) app.append(footer);
 
+    if (wantLoop) loopObj.schedule(80);
     const first = focusables.find((n) => n.offsetParent !== null) || focusables[0];
     if (focusTabs && bar) { focusTabs = false; bar.focusActive(); }
     else if (first) { first.focus(); if (first.select && first.tagName === 'INPUT' && first.type === 'text') first.select(); }

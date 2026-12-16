@@ -17,6 +17,20 @@
 #include "dialogs.h"
 #include "options.h"
 
+#include "../ass_dialogue.h"
+#include "../ass_file.h"
+#include "../ass_info.h"
+#include "../ass_style.h"
+#include "../async_video_provider.h"
+#include "../auto4_lua.h"
+#include "../include/aegisub/context.h"
+#include "../include/aegisub/subtitles_provider.h"
+#include "../project.h"
+#include "../video_controller.h"
+#include "../video_frame.h"
+
+#include <libaegisub/background_runner.h>
+
 #include <libaegisub/color.h>
 #include <libaegisub/dispatch.h>
 #include <libaegisub/log.h>
@@ -25,8 +39,11 @@
 #include <lua.hpp>
 
 #include <wx/app.h>
+#include <wx/base64.h>
 #include <wx/dialog.h>
 #include <wx/display.h>
+#include <wx/image.h>
+#include <wx/mstream.h>
 #include <wx/stockitem.h>
 #include <wx/thread.h>
 #include <wx/timer.h>
@@ -43,6 +60,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <deque>
 #include <condition_variable>
 #include <cstddef>
 #include <filesystem>
@@ -68,6 +87,8 @@ std::atomic<bool> g_from_panel{false};
 std::atomic<bool> g_session_open{false};
 /// O usuário fechou a janela enquanto o script preparava o próximo modo: o próximo display do mesmo script cancela em vez de reabrir.
 std::atomic<bool> g_abandoned{false};
+/// Contexto da macro em execução (vídeo e arquivo reais). Ligado por SetContext; só leitura.
+std::atomic<agi::Context *> g_context{nullptr};
 
 constexpr int kReadyTimerId = 9801;
 constexpr int kReadyTimeoutMs = 12000;
@@ -143,6 +164,32 @@ struct Pending {
 	std::condition_variable cv;
 	bool ready = false;
 	Outcome oc;
+	std::deque<std::string> jobs;   ///< pedidos da janela para a thread do script (prévia, quadro do vídeo): só o mais novo vale
+
+	/// A janela pede um trabalho à thread do script, que está parada em Display.
+	void Push(std::string job) {
+		std::lock_guard<std::mutex> l(m);
+		if (ready) return;
+		jobs.push_back(std::move(job));
+		cv.notify_all();
+	}
+	bool HasJobs() {
+		std::lock_guard<std::mutex> l(m);
+		return !jobs.empty();
+	}
+	/// Espera a resposta final (false) ou um pedido (true, em `job`: descarta os mais antigos). Resposta final tem prioridade.
+	bool WaitOrJob(std::string &job) {
+		std::unique_lock<std::mutex> l(m);
+		cv.wait(l, [&] { return ready || !jobs.empty(); });
+		if (ready) return false;
+		job = std::move(jobs.back());
+		jobs.clear();
+		return true;
+	}
+	Outcome Get() {
+		std::lock_guard<std::mutex> l(m);
+		return oc;
+	}
 
 	void Set(Outcome o) {
 		std::lock_guard<std::mutex> l(m);
@@ -204,6 +251,9 @@ public:
 		CenterOnMain();
 		StartWeb();
 	}
+
+	/// Chamado na thread da interface (via Main().Async): manda uma mensagem ao JS.
+	void PostJson(std::string const& json) { Post(json); }
 
 	/// A janela está aberta, esperando o script mandar o próximo diálogo (um modo trocado por aba)?
 	bool CanReuse() const { return awaiting && !done && controller && view; }
@@ -364,6 +414,10 @@ private:
 			Finish();
 		}
 		else if (type == "pick_color") PickColor(n);
+		else if (type == "render" || type == "frame") {
+			// pedidos da prévia: quem responde é a thread do script, parada dentro de Display
+			if (pending && !awaiting && !done) pending->Push(msg);
+		}
 		else if (type == "preview") {
 			int id = static_cast<int>(n.Num("id"));
 			json::Node const *d = n.Get("data");
@@ -592,9 +646,8 @@ Model ReadModel(lua_State *L) {
 	return m;
 }
 
-void PushResult(lua_State *L, Model const& m, Result const& r) {
-	if (r.cancelled || r.button < 0) lua_pushboolean(L, 0);
-	else lua_pushstring(L, m.buttons[r.button].label.c_str());
+/// A tabela de valores (segundo retorno de aegisub.dialog.display).
+void PushValues(lua_State *L, Model const& m, Result const& r) {
 	lua_createtable(L, 0, static_cast<int>(m.controls.size()));
 	for (size_t i = 0; i < m.controls.size(); ++i) {
 		Out const& o = r.values[i];
@@ -607,6 +660,12 @@ void PushResult(lua_State *L, Model const& m, Result const& r) {
 		}
 		lua_setfield(L, -2, m.controls[i].name.c_str());
 	}
+}
+
+void PushResult(lua_State *L, Model const& m, Result const& r) {
+	if (r.cancelled || r.button < 0) lua_pushboolean(L, 0);
+	else lua_pushstring(L, m.buttons[r.button].label.c_str());
+	PushValues(L, m, r);
 }
 
 /// Lua -> JSON. Tabelas com chaves 1..n viram lista; as outras, objeto (chaves numéricas viram texto).
@@ -688,6 +747,74 @@ void JsonToLua(lua_State *L, json::Node const& n) {
 	}
 }
 
+/// tensho.ui.sandbox(subs, sel [, max]) -> sandbox, holder, sel2
+/// Cria um arquivo temporário (cabeçalho, estilos e só as primeiras `max` linhas selecionadas, padrão 1) e o devolve
+/// embrulhado como o `subs` de uma macro. `holder` é o dono do arquivo (some quando coletado); `sel2` é a seleção nele.
+/// O arquivo real não é tocado. Ver ui-kit/preview.lua.
+struct SandboxHolder {
+	std::unique_ptr<AssFile> file;
+};
+const char *kHolderMeta = "tensho.ui.sandbox";
+
+int Sandbox(lua_State *L) {
+	if (!lua_isuserdata(L, 1) || !lua_istable(L, 2)) Bad("tensho.ui.sandbox espera (subs, sel)");
+	int max = static_cast<int>(luaL_optinteger(L, 3, 1));
+	Automation4::LuaAssFile *src = Automation4::LuaAssFile::GetObjPointer(L, 1, false);
+	AssFile *real = src->GetAssFile();
+
+	size_t offset = real->Info.size() + real->Styles.size();
+	std::vector<size_t> picked;   // índices (0-based) em Events
+	for (int i = 1;; ++i) {
+		lua_rawgeti(L, 2, i);
+		if (lua_isnil(L, -1)) { lua_pop(L, 1); break; }
+		if (lua_isnumber(L, -1)) {
+			long long idx = lua_tointeger(L, -1) - 1 - static_cast<long long>(offset);
+			if (idx >= 0 && idx < static_cast<long long>(real->Events.size())) picked.push_back(static_cast<size_t>(idx));
+		}
+		lua_pop(L, 1);
+	}
+	std::sort(picked.begin(), picked.end());
+	picked.erase(std::unique(picked.begin(), picked.end()), picked.end());
+	if (static_cast<int>(picked.size()) > std::max(1, max)) picked.resize(std::max(1, max));
+	if (picked.empty()) Bad("tensho.ui.sandbox: nenhuma linha selecionada");
+
+	auto file = std::make_unique<AssFile>();
+	file->Info = real->Info;
+	file->Styles.clone_from(real->Styles,
+		[](AssStyle const& e) { return new AssStyle(e); },
+		[](AssStyle *e) { delete e; });
+	size_t k = 0, pi = 0;
+	for (auto const& ev : real->Events) {
+		if (pi < picked.size() && picked[pi] == k) {
+			file->Events.push_back(*new AssDialogue(ev));
+			++pi;
+		}
+		++k;
+	}
+
+	AssFile *raw = file.get();
+	new Automation4::LuaAssFile(L, raw, true, false);   // deixa o userdata na pilha (sandbox)
+	// holder
+	auto *h = static_cast<SandboxHolder **>(lua_newuserdata(L, sizeof(SandboxHolder *)));
+	*h = new SandboxHolder{std::move(file)};
+	if (luaL_newmetatable(L, kHolderMeta)) {
+		lua_pushcfunction(L, [](lua_State *LL) -> int {
+			auto **hh = static_cast<SandboxHolder **>(lua_touserdata(LL, 1));
+			if (hh && *hh) { delete *hh; *hh = nullptr; }
+			return 0;
+		});
+		lua_setfield(L, -2, "__gc");
+	}
+	lua_setmetatable(L, -2);
+
+	lua_createtable(L, static_cast<int>(picked.size()), 0);
+	for (size_t i = 0; i < picked.size(); ++i) {
+		lua_pushinteger(L, static_cast<lua_Integer>(offset + 1 + i));   // offset + 1 = primeira linha de evento
+		lua_rawseti(L, -2, static_cast<int>(i + 1));
+	}
+	return 3;
+}
+
 wxWindow *DialogParent() {
 	wxWindow *w = wxGetActiveWindow();
 	return w ? w : wxTheApp->GetTopWindow();
@@ -727,13 +854,281 @@ Outcome RunWindow(std::string const& title, std::function<Page()> make_page, std
 /// Pending sem fechar a janela; a chamada seguinte, outro job no mesmo loop, só manda o novo diálogo (mensagem
 /// "dialog") para o JS, que troca o conteúdo. Nada de esconder e reexibir (piscaria e perderia a posição).
 /// A janela fecha no clique de qualquer botão que não seja troca de modo, ou no fim do script (EndSession).
-UiWindow *g_session = nullptr;
-
 Outcome FailedOutcome(std::string const& why) {
 	Outcome oc;
 	oc.failed = true;
 	oc.reason = why;
 	return oc;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Prévia em loop das ferramentas (etapa 2.9)
+//
+// Tudo roda na thread do script, que está parada dentro de Display esperando a janela: a janela empurra pedidos
+// ("render", "frame") na fila da Pending e Display os atende aqui, no mesmo estado Lua, sem concorrência.
+//  - render: chama a função de prévia que a ferramenta passou (preview.lua: make_preview), que roda a GUI da ferramenta
+//    contra um arquivo de areia (tensho.ui.sandbox); depois o arquivo resultante é desenhado pelo libass em até 60
+//    quadros, cobrindo o início ao fim da linha, e os quadros vão ao JS como JPEG em base64.
+//  - frame: o quadro atual do vídeo, para o Color Tracker.
+
+/// Sem interface: o provedor de legendas só usa o runner para mostrar "Atualizando índice de fontes".
+class SilentSink final : public agi::ProgressSink {
+public:
+	void SetIndeterminate() override {}
+	void SetTitle(std::string const&) override {}
+	void SetMessage(std::string const&) override {}
+	void SetProgress(int64_t, int64_t) override {}
+	void Log(std::string const&) override {}
+	bool IsCancelled() override { return false; }
+};
+
+class SilentRunner final : public agi::BackgroundRunner {
+public:
+	void Run(std::function<void(agi::ProgressSink *)> task) override {
+		SilentSink sink;
+		task(&sink);
+	}
+};
+
+/// Provedor de legendas próprio da prévia (não mexe no do vídeo). Criado na primeira prévia e mantido até o fim do processo.
+SubtitlesProvider *PreviewProvider() {
+	static SilentRunner runner;
+	static SubtitlesProvider *provider = nullptr;
+	if (!provider) provider = SubtitlesProviderFactory::GetProvider(&runner).release();
+	return provider;
+}
+
+constexpr int kPreviewWidth = 560;
+constexpr int kPreviewMaxFrames = 60;
+constexpr int kPreviewFps = 15;
+constexpr int kPreviewMaxMs = 8000;
+constexpr int kPreviewLuaMs = 4000;     ///< tempo máximo da ferramenta rodando na caixa de areia
+constexpr int kPreviewTotalMs = 9000;   ///< tempo máximo de uma prévia inteira
+
+std::string EncodeImage(wxImage &img) {
+	static bool jpeg = wxImage::FindHandler(wxBITMAP_TYPE_JPEG) != nullptr;
+	wxMemoryOutputStream os;
+	bool ok;
+	if (jpeg) {
+		img.SetOption(wxIMAGE_OPTION_QUALITY, 82);
+		ok = img.SaveFile(os, wxBITMAP_TYPE_JPEG);
+	}
+	else ok = img.SaveFile(os, wxBITMAP_TYPE_PNG);
+	if (!ok) return {};
+	std::vector<unsigned char> buf(os.GetSize());
+	os.CopyTo(buf.data(), buf.size());
+	return (jpeg ? "data:image/jpeg;base64," : "data:image/png;base64,") + wxBase64Encode(buf.data(), buf.size()).utf8_string();
+}
+
+/// Quadro do vídeo atual (ou o do tempo `ms`, se >= 0) reduzido para w x h em BGRA. Vazio se não há vídeo.
+std::vector<unsigned char> VideoBackground(int w, int h, int ms) {
+	std::vector<unsigned char> out;
+	agi::Context *c = g_context.load();
+	if (!c || !c->project || !c->project->VideoProvider() || !c->videoController) return out;
+	try {
+		int fn = ms >= 0 ? c->videoController->FrameAtTime(ms) : c->videoController->GetFrameN();
+		fn = std::clamp(fn, 0, std::max(0, c->project->VideoProvider()->GetFrameCount() - 1));
+		auto fr = c->project->VideoProvider()->GetFrame(fn, c->videoController->TimeAtFrame(fn) / 1000.0, true);
+		if (!fr || fr->width <= 0 || fr->height <= 0) return out;
+		wxImage img = GetImage(*fr);
+		if (!img.IsOk()) return out;
+		img.Rescale(w, h, wxIMAGE_QUALITY_BILINEAR);
+		out.resize(static_cast<size_t>(w) * h * 4);
+		const unsigned char *rgb = img.GetData();
+		for (int i = 0; i < w * h; ++i) {
+			out[i * 4 + 0] = rgb[i * 3 + 2];
+			out[i * 4 + 1] = rgb[i * 3 + 1];
+			out[i * 4 + 2] = rgb[i * 3 + 0];
+			out[i * 4 + 3] = 255;
+		}
+	}
+	catch (std::exception const&) { out.clear(); }
+	return out;
+}
+
+struct RenderedFrames {
+	std::vector<std::string> frames;
+	int w = 0, h = 0, start_ms = 0, dur_ms = 0;
+	std::string error;
+};
+
+/// Desenha o arquivo de areia (já com o efeito) em quadros. `stop` interrompe entre os quadros.
+RenderedFrames RenderSandbox(AssFile *ass, std::function<bool()> const& stop) {
+	RenderedFrames out;
+	int t0 = INT_MAX, t1 = 0;
+	for (auto const& e : ass->Events) {
+		t0 = std::min(t0, static_cast<int>(e.Start));
+		t1 = std::max(t1, static_cast<int>(e.End));
+	}
+	if (t0 == INT_MAX) { out.error = "no-lines"; return out; }
+	int span = std::clamp(t1 - t0, 500, kPreviewMaxMs);
+	int n = std::clamp(static_cast<int>(std::lround(span / 1000.0 * kPreviewFps)), 2, kPreviewMaxFrames);
+
+	int px = 0, py = 0;
+	ass->GetResolution(px, py);
+	if (px <= 0 || py <= 0) { px = 1920; py = 1080; }
+	int w = kPreviewWidth;
+	int h = std::max(16, static_cast<int>(std::lround(static_cast<double>(w) * py / px)));
+
+	std::vector<unsigned char> bg = VideoBackground(w, h, t0);
+	if (bg.empty()) {
+		bg.resize(static_cast<size_t>(w) * h * 4);
+		for (size_t i = 0; i < bg.size(); i += 4) { bg[i] = 30; bg[i + 1] = 26; bg[i + 2] = 24; bg[i + 3] = 255; }   // BGRA: cinza escuro neutro
+	}
+
+	SubtitlesProvider *prov = PreviewProvider();
+	prov->LoadSubtitles(ass);
+	out.w = w; out.h = h; out.start_ms = t0; out.dur_ms = span;
+	for (int i = 0; i < n; ++i) {
+		if (stop()) { out.error = "aborted"; out.frames.clear(); return out; }
+		double t = (t0 + (static_cast<double>(span) * (i + 0.5)) / n) / 1000.0;
+		VideoFrame f{bg, w, h, w * 4, false};
+		prov->DrawSubtitles(f, t);
+		wxImage img = GetImage(f);
+		std::string enc = EncodeImage(img);
+		if (enc.empty()) { out.error = "encode"; out.frames.clear(); return out; }
+		out.frames.push_back(std::move(enc));
+	}
+	return out;
+}
+
+UiWindow *g_session = nullptr;
+
+/// Manda uma mensagem ao JS da janela de display, de qualquer thread.
+void PostToWindow(std::string json) {
+	agi::dispatch::Main().Async([json = std::move(json)] {
+		if (g_session) g_session->PostJson(json);
+	});
+}
+
+/// Hook de contagem do Lua: interrompe a ferramenta da prévia se passar do tempo ou se a janela já quer outra coisa.
+struct PreviewGuard {
+	std::chrono::steady_clock::time_point deadline;
+	std::function<bool()> stop;
+};
+PreviewGuard *g_guard = nullptr;
+
+void PreviewHook(lua_State *L, lua_Debug *) {
+	if (g_guard && (std::chrono::steady_clock::now() > g_guard->deadline || g_guard->stop()))
+		luaL_error(L, "TENSHO_PREVIEW_ABORT");
+}
+
+/// Cores dos estilos do arquivo real: {"Nome":{"c1":"#RRGGBB",...}}. Vazio se não há contexto.
+std::string StylesJsonMembers() {
+	agi::Context *c = g_context.load();
+	if (!c || !c->ass) return {};
+	std::string o = "\"styles\":{";
+	bool first = true;
+	for (auto const& st : c->ass->Styles) {
+		if (!first) o += ',';
+		first = false;
+		o += json::quote(st.name) + ":{\"c1\":" + json::quote(st.primary.GetHexFormatted(false)) +
+		     ",\"c2\":" + json::quote(st.secondary.GetHexFormatted(false)) +
+		     ",\"c3\":" + json::quote(st.outline.GetHexFormatted(false)) +
+		     ",\"c4\":" + json::quote(st.shadow.GetHexFormatted(false)) + "}";
+	}
+	return o + "}";
+}
+
+/// Atende um pedido da janela (thread do script). Nunca lança: erro vira resposta {ok:false}.
+void RunPreviewJob(lua_State *L, Model const& m, int preview_ref, std::shared_ptr<Pending> const& pend, std::string const& msg) {
+	json::Node n;
+	if (!json::parse(msg, n)) return;
+	std::string type = n.Str("type");
+	int id = static_cast<int>(n.Num("id"));
+	auto fail = [&](std::string const& result_type, std::string const& why) {
+		PostToWindow("{\"type\":" + json::quote(result_type) + ",\"id\":" + std::to_string(id) + ",\"ok\":false,\"error\":" + json::quote(why) + "}");
+	};
+
+	if (type == "frame") {
+		try {
+			agi::Context *c = g_context.load();
+			int w = 480, px = 0, py = 0;
+			if (!c || !c->ass) { fail("frame_result", "no-video"); return; }
+			c->ass->GetResolution(px, py);
+			if (px <= 0 || py <= 0) { px = 1920; py = 1080; }
+			int h = std::max(16, static_cast<int>(std::lround(static_cast<double>(w) * py / px)));
+			std::vector<unsigned char> bg = VideoBackground(w, h, -1);
+			if (bg.empty()) { fail("frame_result", "no-video"); return; }
+			VideoFrame f{bg, w, h, w * 4, false};
+			wxImage img = GetImage(f);
+			std::string enc = EncodeImage(img);
+			if (enc.empty()) { fail("frame_result", "encode"); return; }
+			PostToWindow("{\"type\":\"frame_result\",\"id\":" + std::to_string(id) + ",\"ok\":true,\"w\":" + std::to_string(w) + ",\"h\":" + std::to_string(h) +
+			             ",\"px\":" + std::to_string(px) + ",\"py\":" + std::to_string(py) + ",\"img\":" + json::quote(enc) + "}");
+		}
+		catch (std::exception const& e) { fail("frame_result", e.what()); }
+		return;
+	}
+
+	// render
+	if (preview_ref == LUA_NOREF) { fail("render_result", "unavailable"); return; }
+	auto t_begin = std::chrono::steady_clock::now();
+	auto stop = [&] { return pend->Ready() || pend->HasJobs(); };
+
+	Result r = ReadResult(m, n);
+	int b = static_cast<int>(n.Num("button", -1));
+	std::string label = (b >= 0 && b < static_cast<int>(m.buttons.size())) ? m.buttons[b].label : std::string();
+
+	int top = lua_gettop(L);
+	lua_rawgeti(L, LUA_REGISTRYINDEX, preview_ref);
+	PushValues(L, m, r);
+	lua_pushstring(L, label.c_str());
+
+	PreviewGuard guard{t_begin + std::chrono::milliseconds(kPreviewLuaMs), stop};
+	g_guard = &guard;
+	lua_sethook(L, PreviewHook, LUA_MASKCOUNT, 20000);
+	int rc = lua_pcall(L, 2, 2, 0);
+	lua_sethook(L, nullptr, 0, 0);
+	g_guard = nullptr;
+
+	auto cleanup = [&] { lua_settop(L, top); };
+	if (rc != 0) {
+		std::string why = lua_isstring(L, -1) ? lua_tostring(L, -1) : "error";
+		cleanup();
+		if (why.find("TENSHO_PREVIEW_ABORT") != std::string::npos && stop()) return;   // há algo mais novo: não responde
+		Diag("previa: erro: " + why);
+		fail("render_result", why);
+		return;
+	}
+	// resultados: top+1 = arquivo de areia (ou nil), top+2 = holder (ou texto do erro)
+	if (!lua_isuserdata(L, top + 1)) {
+		std::string why = lua_isstring(L, top + 2) ? lua_tostring(L, top + 2) : "error";
+		cleanup();
+		if (why.find("TENSHO_PREVIEW_ABORT") != std::string::npos && stop()) return;
+		Diag("previa: sem arquivo: " + why);
+		fail("render_result", why);
+		return;
+	}
+	if (stop()) { cleanup(); return; }
+
+	Automation4::LuaAssFile *laf = Automation4::LuaAssFile::GetObjPointer(L, top + 1, false);
+	AssFile *ass = laf->GetAssFile();
+	laf->ProcessingComplete();   // aplica no arquivo de areia as alterações que a ferramenta fez
+	auto t_lua = std::chrono::steady_clock::now();
+
+	RenderedFrames rf;
+	try { rf = RenderSandbox(ass, [&] { return stop() || std::chrono::steady_clock::now() > t_begin + std::chrono::milliseconds(kPreviewTotalMs); }); }
+	catch (std::exception const& e) { rf.error = e.what(); }
+	cleanup();   // o holder só é coletado depois que o arquivo de areia não é mais usado
+	if (!rf.error.empty()) {
+		if (rf.error == "aborted" && stop()) return;
+		Diag("previa: falhou: " + rf.error);
+		fail("render_result", rf.error);
+		return;
+	}
+	auto t_end = std::chrono::steady_clock::now();
+	auto ms = [](auto a, auto b2) { return static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(b2 - a).count()); };
+	Diag("previa: " + std::to_string(rf.frames.size()) + " quadros " + std::to_string(rf.w) + "x" + std::to_string(rf.h) + " lua=" +
+	     std::to_string(ms(t_begin, t_lua)) + "ms render=" + std::to_string(ms(t_lua, t_end)) + "ms");
+	std::string o = "{\"type\":\"render_result\",\"id\":" + std::to_string(id) + ",\"ok\":true,\"w\":" + std::to_string(rf.w) + ",\"h\":" + std::to_string(rf.h) +
+	                ",\"start\":" + std::to_string(rf.start_ms) + ",\"ms\":" + std::to_string(rf.dur_ms) + ",\"took\":" + std::to_string(ms(t_begin, t_end)) + ",\"frames\":[";
+	for (size_t i = 0; i < rf.frames.size(); ++i) {
+		if (i) o += ',';
+		o += json::quote(rf.frames[i]);
+	}
+	o += "]}";
+	PostToWindow(std::move(o));
 }
 
 /// Roda na thread da interface. `make_page` monta a página (usa wx) e `pend` é a resposta que a thread do script espera.
@@ -801,13 +1196,25 @@ std::string KitLang() {
 int Display(lua_State *L) {
 	Model m = ReadModel(L);   // erros viram erro de Lua em Guarded
 
-	// 4º argumento: o título (texto) ou { title =, layout = } (layout = id do layout da ferramenta em ui-kit/layouts)
-	std::string title, layout;
+	// 4º argumento: o título (texto) ou { title =, layout =, preview = function } (layout = id do layout da ferramenta em
+	// ui-kit/layouts; preview = função de tensho.ui.make_preview, que liga a prévia em loop da janela)
+	std::string title, layout, back;
+	int preview_ref = LUA_NOREF;
 	if (lua_isstring(L, 4)) title = lua_tostring(L, 4);
 	else if (lua_istable(L, 4)) {
 		title = FieldStr(L, 4, "title");
 		layout = FieldStr(L, 4, "layout");
+		back = FieldStr(L, 4, "back");   // rótulo do botão Voltar: a janela o esconde, a menos que seja a aba de um modo
+		lua_getfield(L, 4, "preview");
+		if (lua_isfunction(L, -1)) preview_ref = luaL_ref(L, LUA_REGISTRYINDEX);
+		else lua_pop(L, 1);
 	}
+	struct RefGuard {
+		lua_State *L;
+		int &ref;
+		~RefGuard() { if (ref != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, ref); }
+	} ref_guard{L, preview_ref};
+	bool want_preview = preview_ref != LUA_NOREF && !wxIsMainThread();
 
 	auto make_page = [&]() -> Page {
 		if (m.buttons.empty()) {
@@ -816,7 +1223,11 @@ int Display(lua_State *L) {
 		}
 		Page page;
 		page.html = KitHtml();
-		page.dialog_json = ToJson(m, title, layout);
+		page.dialog_json = ToJson(m, title, layout, want_preview, [&] {
+			std::string x = StylesJsonMembers();
+			if (!back.empty()) x += (x.empty() ? "" : ",") + std::string("\"back\":") + json::quote(back);
+			return x;
+		}());
 		page.init_json = "{\"theme\":" + ThemeJson() + ",\"lang\":" + json::quote(KitLang()) + ",\"dialog\":" + page.dialog_json + "}";
 		Diag("display: " + std::to_string(m.controls.size()) + " controles, " + std::to_string(m.buttons.size()) + " botoes");
 		return page;
@@ -829,7 +1240,10 @@ int Display(lua_State *L) {
 		// `m` e `make_page` vivem até a resposta chegar, porque esta thread só volta depois dela.
 		auto pend = std::make_shared<Pending>();
 		agi::dispatch::Main().Async([pend, title, make_page] { DisplayJob(pend, title, make_page); });
-		oc = pend->Wait();
+		// enquanto a janela está aberta, esta thread atende os pedidos dela (prévia, quadro do vídeo) no mesmo estado Lua
+		std::string job;
+		while (pend->WaitOrJob(job)) RunPreviewJob(L, m, preview_ref, pend, job);
+		oc = pend->Get();
 	}
 
 	if (oc.failed) return FallbackDisplay(L);
@@ -926,6 +1340,7 @@ void EndSession() {
 }
 
 void SetLaunchedFromPanel(bool panel) { g_from_panel.store(panel); }
+void SetContext(agi::Context *c) { g_context.store(c); }
 bool LaunchedFromPanel() { return g_from_panel.load(); }
 
 void Register(lua_State *L) {
@@ -937,8 +1352,25 @@ void Register(lua_State *L) {
 	lua_setfield(L, -2, "open");
 	lua_pushcfunction(L, LaunchedFrom);
 	lua_setfield(L, -2, "launched_from");
+	lua_pushcfunction(L, Guarded<Sandbox>);
+	lua_setfield(L, -2, "sandbox");
 	lua_setfield(L, -2, "ui");
 	lua_setglobal(L, "tensho");
+	// preview.lua define tensho.ui.make_preview (usa tensho.ui.sandbox)
+	std::string chunk = KitFile(kUiKit_preview_lua, kUiKit_preview_lua_size);
+	if (luaL_loadbuffer(L, chunk.data(), chunk.size(), "=tensho/preview.lua") == 0) {
+		lua_getglobal(L, "tensho");
+		lua_getfield(L, -1, "ui");
+		lua_remove(L, -2);
+		if (lua_pcall(L, 1, 0, 0) != 0) {
+			LOG_E("tensho/ui") << "preview.lua falhou: " << (lua_isstring(L, -1) ? lua_tostring(L, -1) : "?");
+			lua_pop(L, 1);
+		}
+	}
+	else {
+		LOG_E("tensho/ui") << "preview.lua nao carregou: " << (lua_isstring(L, -1) ? lua_tostring(L, -1) : "?");
+		lua_pop(L, 1);
+	}
 }
 
 }

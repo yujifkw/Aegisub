@@ -1,0 +1,184 @@
+{
+  "loop": true,
+  "remember": "rem_glitch",
+  "match": [
+    "glitch"
+  ],
+  "modes": {
+    "label": {
+      "pt": "Modo",
+      "en": "Mode"
+    },
+    "options": [
+      {
+        "label": {
+          "pt": "Padrão",
+          "en": "Default"
+        },
+        "button": {
+          "pt": "Aplicar",
+          "en": "Apply"
+        }
+      },
+      {
+        "label": "Karaoke",
+        "button": "Karaoke"
+      },
+      {
+        "label": "ReverseK",
+        "button": {
+          "pt": "KReverso",
+          "en": "ReverseK"
+        }
+      }
+    ]
+  },
+  "sections": [
+    {
+      "title": {
+        "pt": "Efeito",
+        "en": "Effect"
+      },
+      "rows": [
+        {
+          "name": "offset",
+          "label": {
+            "pt": "Deslocamento X",
+            "en": "Offset X"
+          },
+          "unit": "px"
+        },
+        {
+          "name": "y_off",
+          "label": {
+            "pt": "Deslocamento Y",
+            "en": "Offset Y"
+          },
+          "unit": "px"
+        },
+        {
+          "name": "glitch_dur",
+          "label": {
+            "pt": "Duração",
+            "en": "Duration"
+          },
+          "unit": "ms"
+        },
+        {
+          "name": "fs_var",
+          "label": {
+            "pt": "Variação do tamanho",
+            "en": "Size variation"
+          }
+        },
+        {
+          "name": "del_syls",
+          "mode": [
+            1,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "title": {
+        "pt": "Tipo",
+        "en": "Type"
+      },
+      "rows": [
+        {
+          "name": "glitch_type",
+          "label": {
+            "pt": "Quando",
+            "en": "When"
+          },
+          "ui": "select"
+        },
+        {
+          "name": "preset",
+          "label": {
+            "pt": "Predefinição",
+            "en": "Preset"
+          },
+          "ui": "select"
+        }
+      ]
+    },
+    {
+      "title": {
+        "pt": "Variações",
+        "en": "Variations"
+      },
+      "rows": [
+        {
+          "name": "bold"
+        },
+        {
+          "name": "italic"
+        },
+        {
+          "name": "random_font"
+        },
+        {
+          "name": "chaos_sym"
+        }
+      ]
+    },
+    {
+      "title": {
+        "pt": "Cores",
+        "en": "Colours"
+      },
+      "rows": [
+        {
+          "name": "auto_style"
+        },
+        {
+          "pair": [
+            "c2",
+            "a2"
+          ],
+          "arrow": false,
+          "label": {
+            "pt": "Esquerda (C2)",
+            "en": "Left (C2)"
+          }
+        },
+        {
+          "pair": [
+            "c3",
+            "a3"
+          ],
+          "arrow": false,
+          "label": {
+            "pt": "Direita (C3)",
+            "en": "Right (C3)"
+          }
+        },
+        {
+          "pair": [
+            "c1",
+            "a1"
+          ],
+          "arrow": false,
+          "label": {
+            "pt": "Centro (C1)",
+            "en": "Center (C1)"
+          }
+        },
+        {
+          "name": "use_c4",
+          "reveals": [
+            {
+              "pair": [
+                "c4",
+                "a4"
+              ],
+              "arrow": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

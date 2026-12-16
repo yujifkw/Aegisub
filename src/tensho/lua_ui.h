@@ -9,6 +9,7 @@
 #ifdef _WIN32
 
 struct lua_State;
+namespace agi { struct Context; }
 
 namespace tensho::luaui {
 
@@ -23,6 +24,10 @@ void SetLaunchedFromPanel(bool panel);
 /// estado de "janela fechada pelo usuário". Chamada na thread do script, depois do lua_pcall. Sem janela aberta é um no-op.
 void EndSession();
 bool LaunchedFromPanel();
+
+/// Contexto da macro em execucao (projeto, video): a previa das ferramentas usa o quadro do video como fundo.
+/// Ligado em LuaCommand::operator(); so a thread do script e a da interface leem.
+void SetContext(agi::Context *c);
 
 }
 
