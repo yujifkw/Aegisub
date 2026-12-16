@@ -97,8 +97,10 @@ class SubsEditBox final : public wxPanel {
 	TimeEdit *start_time;
 	TimeEdit *end_time;
 	TimeEdit *duration;
-	wxSpinCtrl *layer;
+	wxSpinCtrl *layer = nullptr;
+	wxTextCtrl *layer_edit = nullptr; // Tensho (2.7): no visual novo a camada é um campo sem spinner (roda do mouse e setas)
 	std::array<wxTextCtrl *, 3> margin;
+	std::array<wxWindow *, 3> margin_items{}; // Tensho (2.7): o que vai no sizer (a moldura plana ou o próprio campo)
 	Placeholder<wxComboBox> *effect_box;
 	wxRadioButton *by_time;
 	wxRadioButton *by_frame;
@@ -144,7 +146,12 @@ class SubsEditBox final : public wxPanel {
 	wxComboBox *MakeComboBox(wxString const& initial_text, int style, void (SubsEditBox::*handler)(wxCommandEvent&), wxString const& tooltip);
 	wxRadioButton *MakeRadio(wxString const& text, bool start, wxString const& tooltip);
 	/// Tensho (2.6): no visual novo, põe `ctrl` numa moldura plana (tensho/skin.h) e devolve o que vai no sizer
-	wxWindow *Flat(wxWindow *ctrl, bool monospace = false);
+	/// 2.7: `icon` (id do Tabler, 16 px) vai dentro da moldura, antes do campo, com a dica `tip`; `min_width` em DIP
+	wxWindow *Flat(wxWindow *ctrl, bool monospace = false, const char *icon = nullptr, wxString const& tip = wxString(), int min_width = 0, wxString const& sample = wxString());
+	/// Tensho (2.7): no modo Foco somem "Mostrar Original", as margens e o contador de caracteres; volta no Clássico
+	void ApplyUiMode();
+	bool HidesFocusExtras() const;
+	void SetLayerValue(int value);
 
 	void OnChange(wxStyledTextEvent &event);
 	void OnKeyDown(wxKeyEvent &event);

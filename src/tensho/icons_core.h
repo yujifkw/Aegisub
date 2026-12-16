@@ -58,7 +58,7 @@ inline const Entry kMap[] = {
 	{"audio/play/to_end", "player-skip-forward"}, {"time/lead/in", "arrow-bar-right"}, {"time/lead/out", "arrow-bar-left"},
 	{"audio/commit", "check"}, {"audio/go_to", "map-pin"}, {"audio/opt/autocommit", "checks"},
 	{"audio/opt/autonext", "corner-down-right"}, {"audio/opt/autoscroll", "arrow-autofit-right"},
-	{"audio/opt/spectrum", "chart-histogram"}, {"app/toggle/global_hotkeys", "keyboard"}, {"audio/karaoke", "microphone"},
+	{"audio/opt/vertical_link", "link"}, {"audio/opt/spectrum", "chart-histogram"}, {"app/toggle/global_hotkeys", "keyboard"}, {"audio/karaoke", "microphone"},
 	// caixa de edição
 	{"edit/style/bold", "bold"}, {"edit/style/italic", "italic"}, {"edit/style/underline", "underline"},
 	{"edit/style/strikeout", "strikethrough"}, {"edit/font", "letter-case"},
@@ -67,6 +67,8 @@ inline const Entry kMap[] = {
 	{"grid/line/next/create", "plus"},
 	// dimensões do vídeo (2.6)
 	{"tensho/video/dimensions", "aspect-ratio"},
+	// editar estilo (2.7)
+	{"tensho/style/edit", "pencil"},
 };
 
 /// Ícones duotone (2.6): para cada ícone, máscara (bit i = i-ésimo `<path>`) dos caminhos "secundários", o detalhe
@@ -104,6 +106,9 @@ inline const Duo kDuo[] = {
 	{"select-all", Bits({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16})}, {"strikethrough", Bits({1})},
 	{"transform", Bits({0, 3})}, {"typography", Bits({0, 1, 2})}, {"underline", Bits({1})},
 	{"vector-bezier", Bits({3, 4, 5, 6})}, {"wand", Bits({1, 2, 3})}, {"zoom-in", Bits({1, 2})}, {"zoom-out", Bits({1})},
+	// 2.7: ícones dos campos da edição, do botão de vínculo do áudio e das linhas do painel
+	{"stack-2", Bits({1, 2})}, {"clock", Bits({1})}, {"flag", Bits({1})}, {"hourglass", Bits({0, 1})}, {"user", Bits({1})},
+	{"pencil", Bits({1})}, {"link", Bits({0})}, {"unlink", Bits({0, 3, 4, 5})},
 };
 
 inline unsigned SecondaryMask(std::string_view icon_id) {

@@ -43,6 +43,7 @@
 #include "video_slider.h"
 #ifdef _WIN32
 #include "tensho/side_selector.h" // Tensho Edition
+#include "tensho/skin.h"
 #include "tensho/theme.h"
 #include "tensho/ui_mode.h"
 #endif
@@ -94,8 +95,22 @@ VideoBox::VideoBox(wxWindow *parent, bool isDetached, agi::Context *context)
 	// Tensho Edition: seletor Aegisub | YouTube (o preview do YouTube ocupa o lugar do vídeo)
 	videoBottomSizer->Add(tensho::CreateSideSelector(this, context, videoDisplay), wxSizerFlags(0).Center().Border(wxLEFT));
 #endif
-	videoBottomSizer->Add(VideoPosition, wxSizerFlags(1).Center().Border(wxLEFT));
-	videoBottomSizer->Add(VideoSubsPos, wxSizerFlags(1).Center().Border(wxLEFT));
+	wxWindow *position_item = VideoPosition, *subs_pos_item = VideoSubsPos;
+#ifdef _WIN32
+	if (tensho::theme::Modern()) {
+		// Tensho (2.7): os dois campos da barra ficam como os de tempo da caixa de edição: planos, em surface2, borda só
+		// no foco, números tabulares, 28 DIP; largura para o maior texto
+		tensho::skin::FieldOptions po, so;
+		po.tooltip = _("Current frame time and number");
+		po.sample = "0:00:00.000 - 0";
+		so.tooltip = _("Time of this frame relative to start and end of current subs");
+		so.sample = "+0ms; -0ms";
+		position_item = tensho::skin::Field(VideoPosition, FromDIP(28), true, po);
+		subs_pos_item = tensho::skin::Field(VideoSubsPos, FromDIP(28), true, so);
+	}
+#endif
+	videoBottomSizer->Add(position_item, wxSizerFlags(1).Center().Border(wxLEFT));
+	videoBottomSizer->Add(subs_pos_item, wxSizerFlags(1).Center().Border(wxLEFT));
 	videoBottomSizer->Add(zoomBox, wxSizerFlags(0).Center().Border(wxLEFT | wxRIGHT));
 #ifdef _WIN32
 	// Tensho (2.6): no modo Foco, o zoom vai para o menu de dimensões da barra de ferramentas visuais (à esquerda do vídeo)
@@ -144,8 +159,17 @@ void VideoBox::UpdateTimeBoxes() {
 		VideoPosition->SetForegroundColour(to_wx(OPT_GET("Colour/Subtitle Grid/Selection")->GetColor()));
 	}
 	else {
-		VideoPosition->SetBackgroundColour(wxNullColour);
-		VideoPosition->SetForegroundColour(wxNullColour);
+#ifdef _WIN32
+		if (tensho::theme::Modern()) { // Tensho (2.7): o fundo é o do campo plano, não o padrão do sistema
+			VideoPosition->SetBackgroundColour(tensho::theme::Ui().surface2);
+			VideoPosition->SetForegroundColour(tensho::theme::Ui().text);
+		}
+		else
+#endif
+		{
+			VideoPosition->SetBackgroundColour(wxNullColour);
+			VideoPosition->SetForegroundColour(wxNullColour);
+		}
 	}
 
 	AssDialogue *active_line = context->selectionController->GetActiveLine();

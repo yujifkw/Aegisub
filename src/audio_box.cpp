@@ -37,7 +37,11 @@
 #include "audio_karaoke.h"
 #include "audio_timing.h"
 #include "options.h"
+#include "tensho/card.h" // Tensho Edition
 #include "tensho/modern.h" // Tensho Edition
+#ifdef _WIN32
+#include "tensho/skin.h" // Tensho Edition
+#endif
 #include "project.h"
 #include "toggle_bitmap.h"
 #include "utils.h"
@@ -57,6 +61,17 @@ enum {
 	Audio_Volume
 };
 
+namespace {
+// Tensho (2.7): no visual novo os sliders do áudio são pintados com o tema (tensho/skin.h); o resto é o wxSlider de sempre
+wxSlider *make_slider(wxWindow *parent, wxWindowID id, int value, int min, int max, long style) {
+#ifdef _WIN32
+	return tensho::skin::MakeSlider(parent, id, value, min, max, style);
+#else
+	return new wxSlider(parent, id, value, min, max, wxDefaultPosition, wxDefaultSize, style);
+#endif
+}
+}
+
 AudioBox::AudioBox(wxWindow *parent, agi::Context *context)
 : wxSashWindow(parent, -1, wxDefaultPosition, wxDefaultSize, wxSW_3D | wxCLIP_CHILDREN)
 , controller(context->audioController.get())
@@ -64,9 +79,9 @@ AudioBox::AudioBox(wxWindow *parent, agi::Context *context)
 , audio_open_connection(context->audioController->AddAudioPlayerOpenListener(&AudioBox::OnAudioOpen, this))
 , panel(new wxPanel(this, -1, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL | (tensho::Modern() ? wxBORDER_NONE : OPT_GET("App/Dark Mode")->GetBool() ? wxBORDER_SIMPLE : wxBORDER_RAISED)))
 , audioDisplay(new AudioDisplay(panel, context->audioController.get(), context))
-, HorizontalZoom(new wxSlider(panel, Audio_Horizontal_Zoom, -OPT_GET("Audio/Zoom/Horizontal")->GetInt(), -50, 30, wxDefaultPosition, wxDefaultSize, wxSL_VERTICAL|wxSL_BOTH))
-, VerticalZoom(new wxSlider(panel, Audio_Vertical_Zoom, OPT_GET("Audio/Zoom/Vertical")->GetInt(), 0, 100, wxDefaultPosition, wxDefaultSize, wxSL_VERTICAL|wxSL_BOTH|wxSL_INVERSE))
-, VolumeBar(new wxSlider(panel, Audio_Volume, OPT_GET("Audio/Volume")->GetInt(), 0, 100, wxDefaultPosition, wxDefaultSize, wxSL_VERTICAL|wxSL_BOTH|wxSL_INVERSE))
+, HorizontalZoom(make_slider(panel, Audio_Horizontal_Zoom, -OPT_GET("Audio/Zoom/Horizontal")->GetInt(), -50, 30, wxSL_VERTICAL|wxSL_BOTH))
+, VerticalZoom(make_slider(panel, Audio_Vertical_Zoom, OPT_GET("Audio/Zoom/Vertical")->GetInt(), 0, 100, wxSL_VERTICAL|wxSL_BOTH|wxSL_INVERSE))
+, VolumeBar(make_slider(panel, Audio_Volume, OPT_GET("Audio/Volume")->GetInt(), 0, 100, wxSL_VERTICAL|wxSL_BOTH|wxSL_INVERSE))
 {
 	SetSashVisible(wxSASH_BOTTOM, true);
 	Bind(wxEVT_SASH_DRAGGED, &AudioBox::OnSashDrag, this);
@@ -162,6 +177,7 @@ void AudioBox::OnSashDrag(wxSashEvent &event) {
 
 	SetMinSize(wxSize(-1, new_height));
 	GetParent()->Layout();
+	tensho::RelayoutAbove(this); // Tensho (2.7): o cartão que contém o áudio também precisa refazer o layout
 
 	// Karaoke mode is always disabled when the audio box is first opened, so
 	// the initial height shouldn't include it
@@ -224,7 +240,8 @@ void AudioBox::ShowKaraokeBar(bool show) {
 	if (panel_sizer->IsShown(context->karaoke) == show) return;
 
 	int new_height = GetSize().GetHeight();
-	int kara_height = context->karaoke->GetSize().GetHeight() + 6;
+	// Tensho (2.7): a barra de sílabas ainda escondida pode ter tamanho 0 (nunca passou pelo layout); usa o melhor tamanho
+	int kara_height = std::max(context->karaoke->GetSize().GetHeight(), tensho::Modern() ? context->karaoke->GetBestSize().GetHeight() : 0) + 6;
 
 	if (show)
 		new_height += kara_height;
@@ -234,6 +251,9 @@ void AudioBox::ShowKaraokeBar(bool show) {
 	panel_sizer->Show(context->karaoke, show);
 	SetMinSize(wxSize(-1, new_height));
 	GetParent()->Layout();
+	// Tensho (2.7): no visual novo o áudio mora num cartão; sem refazer o layout dos ancestrais a barra roubava altura
+	// da forma de onda em vez de somar ao cartão (e empurrar a caixa de edição para baixo)
+	tensho::RelayoutAbove(this);
 }
 
 void AudioBox::ScrollAudioBy(int pixel_amount) {

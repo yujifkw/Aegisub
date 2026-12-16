@@ -23,7 +23,7 @@
 
 	"Audio" : {
 		"Auto" : {
-			"Commit" : false,
+			"Commit" : true,
 			"Focus" : false,
 			"Scroll" : true
 		},
@@ -37,7 +37,7 @@
 			{ "string" : "Green" },
 			{ "string" : "Icy Blue" }
 		],
-		"Display Height" : 200,
+		"Display Height" : 260,
 		"Display" : {
 			"Draw" : {
 				"Cursor Time" : true,

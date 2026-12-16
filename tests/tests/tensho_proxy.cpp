@@ -71,3 +71,23 @@ TEST(tensho_migrate, user_choices_are_kept) {
 	EXPECT_FALSE(ApplyEditionResolution(p));
 	EXPECT_TRUE(p.use_video_resolution);
 }
+
+TEST(tensho_migrate, audio_defaults_2_7) {
+	tensho::migrate::AudioOptions o;   // 200 e auto-commit desligado: padrões do Aegisub
+	EXPECT_TRUE(tensho::migrate::ApplyEditionAudio(o));
+	EXPECT_EQ(o.display_height, 260);
+	EXPECT_TRUE(o.auto_commit);
+	EXPECT_FALSE(tensho::migrate::ApplyEditionAudio(o));   // idempotente
+
+	tensho::migrate::AudioOptions small;   // divisor arrastado para baixo (ex.: 178 no config do usuário)
+	small.display_height = 178;
+	small.auto_commit = true;
+	EXPECT_TRUE(tensho::migrate::ApplyEditionAudio(small));
+	EXPECT_EQ(small.display_height, 260);
+
+	tensho::migrate::AudioOptions tall;    // quem aumentou o áudio de propósito fica como está
+	tall.display_height = 320;
+	tall.auto_commit = true;
+	EXPECT_FALSE(tensho::migrate::ApplyEditionAudio(tall));
+	EXPECT_EQ(tall.display_height, 320);
+}

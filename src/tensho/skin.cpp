@@ -17,6 +17,7 @@
 #include <wx/panel.h>
 #include <wx/radiobut.h>
 #include <wx/sizer.h>
+#include <wx/slider.h>
 #include <wx/textctrl.h>
 
 namespace tensho::skin {
@@ -55,9 +56,17 @@ bool ToolbarCustomDraw(wxWindow *toolbar, intptr_t lParam, intptr_t *result) {
 	if (hdr->code != NM_CUSTOMDRAW || !theme::Modern()) return false;
 	auto *d = reinterpret_cast<NMTBCUSTOMDRAW *>(lParam);
 	switch (d->nmcd.dwDrawStage) {
-	case CDDS_PREPAINT:
+	case CDDS_PREPAINT: {
+		// 2.7: o fundo da barra é o do cartão (`surface`), não o BTNFACE do sistema, que fica mais claro
+		// (só no escuro: no claro o pai é cinza e o fundo padrão do sistema já combina)
+		if (theme::IsDark()) {
+			HBRUSH br = CreateSolidBrush(Rgb(toolbar->GetParent()->GetBackgroundColour()));
+			FillRect(d->nmcd.hdc, &d->nmcd.rc, br);
+			DeleteObject(br);
+		}
 		*result = CDRF_NOTIFYITEMDRAW;
 		return true;
+	}
 	case CDDS_ITEMPREPAINT: {
 		UINT st = d->nmcd.uItemState;
 		bool any = false;
@@ -123,9 +132,10 @@ bool GhostButton::Enable(bool enable) {
 }
 
 wxSize GhostButton::DoGetBestSize() const {
-	if (!command.empty()) return wxSize(FromDIP(32), FromDIP(30));
+	if (!command.empty() || (text.empty() && !leading_icon.empty())) return wxSize(FromDIP(32), FromDIP(30));
 	wxSize t = GetTextExtent(text);
-	return wxSize(t.x + FromDIP(20), std::max(t.y + FromDIP(10), FromDIP(28)));
+	int icon = leading_icon.empty() ? 0 : FromDIP(18 + 6);
+	return wxSize(t.x + icon + FromDIP(20), std::max(t.y + FromDIP(10), FromDIP(28)));
 }
 
 void GhostButton::OnPaint(wxPaintEvent &) {
@@ -137,6 +147,8 @@ void GhostButton::OnPaint(wxPaintEvent &) {
 	dc.Clear();
 	bool any = false;
 	wxColour fill = ButtonFill(false, hover && IsEnabled(), down, &any);
+	bool red = danger && hover && IsEnabled();
+	if (red) { fill = Blend(GetParent()->GetBackgroundColour(), wxColour(229, 72, 77), down ? 0.30 : 0.18); any = true; }
 	if (any) {
 		dc.SetPen(*wxTRANSPARENT_PEN);
 		dc.SetBrush(wxBrush(fill));
@@ -159,9 +171,20 @@ void GhostButton::OnPaint(wxPaintEvent &) {
 	}
 	else {
 		dc.SetFont(GetFont());
-		dc.SetTextForeground(IsEnabled() ? p.text : p.text2);
+		wxColour fg = !IsEnabled() ? p.text2 : red ? wxColour(229, 72, 77) : accent_text ? p.accent : p.text;
+		dc.SetTextForeground(fg);
 		wxSize t = dc.GetTextExtent(text);
-		dc.DrawText(text, (sz.x - t.x) / 2, (sz.y - t.y) / 2);
+		int icon_w = leading_icon.empty() ? 0 : FromDIP(18);
+		int gap = (icon_w && !text.empty()) ? FromDIP(6) : 0;
+		int x = (sz.x - (icon_w + gap + t.x)) / 2;
+		if (icon_w) {
+			wxBitmapBundle ib = icons::ById(leading_icon.c_str(), 18, fg, red ? fg : p.text2);
+			if (ib.IsOk()) {
+				wxBitmap bmp = ib.GetBitmapFor(this);
+				dc.DrawBitmap(bmp, x, (sz.y - bmp.GetLogicalHeight()) / 2, true);
+			}
+		}
+		if (!text.empty()) dc.DrawText(text, x + icon_w + gap, (sz.y - t.y) / 2);
 	}
 }
 
@@ -170,8 +193,9 @@ void GhostButton::OnPaint(wxPaintEvent &) {
 namespace {
 class FieldBox final : public wxPanel {
 public:
-	FieldBox(wxWindow *parent, wxWindow *ctrl, int min_height, bool mono)
-	: wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE | wxFULL_REPAINT_ON_RESIZE), ctrl(ctrl) {
+	FieldBox(wxWindow *parent, wxWindow *ctrl, int min_height, bool mono, FieldOptions const& opt)
+	: wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE | wxFULL_REPAINT_ON_RESIZE), ctrl(ctrl)
+	, icon(opt.icon ? opt.icon : ""), inset(opt.inset) {
 		SetBackgroundStyle(wxBG_STYLE_PAINT);
 		ctrl->Reparent(this);
 		if (mono) {
@@ -181,10 +205,17 @@ public:
 			}
 			ctrl->SetFont(f);
 		}
+		if (!opt.sample.empty()) {
+			if (auto *tc = dynamic_cast<wxTextCtrl *>(ctrl)) tc->SetInitialSize(tc->GetSizeFromText(opt.sample));
+			else ctrl->SetInitialSize(wxSize(ctrl->GetTextExtent(opt.sample).x + FromDIP(30), -1));
+		}
 		auto *s = new wxBoxSizer(wxHORIZONTAL);
-		s->Add(ctrl, 1, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(6));
+		// com ícone: 8 px de respiro, 16 px do ícone e 4 px até o campo (o ícone é pintado pela moldura)
+		if (!icon.empty()) s->AddSpacer(FromDIP(8 + 16 + 2));
+		s->Add(ctrl, 1, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(icon.empty() ? 6 : 4));
 		SetSizer(s);
-		SetMinSize(wxSize(-1, min_height));
+		SetMinSize(wxSize(opt.min_width ? FromDIP(opt.min_width) : -1, min_height));
+		if (!opt.tooltip.empty()) SetToolTip(opt.tooltip);
 		Bind(wxEVT_PAINT, &FieldBox::OnPaint, this);
 		auto focus = [this](wxFocusEvent &e) { e.Skip(); CallAfter([this] { Refresh(); }); };
 		Bind(wxEVT_CHILD_FOCUS, [this](wxChildFocusEvent &e) { e.Skip(); Refresh(); });
@@ -199,8 +230,8 @@ public:
 private:
 	void Apply() {
 		auto const& p = theme::Ui();
-		SetBackgroundColour(p.surface);
-		ctrl->SetBackgroundColour(p.surface2);
+		SetBackgroundColour(GetParent()->GetBackgroundColour());
+		ctrl->SetBackgroundColour(inset ? p.surface : p.surface2);
 		ctrl->SetForegroundColour(p.text);
 		Refresh();
 	}
@@ -216,22 +247,32 @@ private:
 		wxGCDC dc(bdc);
 		auto const& p = theme::Ui();
 		wxSize sz = GetClientSize();
-		dc.SetBackground(wxBrush(p.surface));
+		dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
 		dc.Clear();
 		if (Focused()) dc.SetPen(wxPen(p.accent, 1));
+		else if (inset) dc.SetPen(wxPen(p.border_solid, 1));
 		else dc.SetPen(*wxTRANSPARENT_PEN);
-		dc.SetBrush(wxBrush(p.surface2));
+		dc.SetBrush(wxBrush(inset ? p.surface : p.surface2));
 		dc.DrawRoundedRectangle(0, 0, sz.x, sz.y, FromDIP(6));
+		if (!icon.empty()) {
+			wxBitmapBundle b = icons::ById(icon.c_str(), 16, p.text2, p.text2);
+			if (b.IsOk()) {
+				wxBitmap bmp = b.GetBitmapFor(this);
+				dc.DrawBitmap(bmp, FromDIP(8), (sz.y - bmp.GetLogicalHeight()) / 2, true);
+			}
+		}
 	}
 
 	wxWindow *ctrl;
+	std::string icon;
+	bool inset = false;
 	int theme_listener = 0;
 };
 }
 
-wxWindow *Field(wxWindow *ctrl, int min_height, bool monospace) {
+wxWindow *Field(wxWindow *ctrl, int min_height, bool monospace, FieldOptions const& options) {
 	ctrl->SetWindowStyleFlag((ctrl->GetWindowStyleFlag() & ~wxBORDER_MASK) | wxBORDER_NONE);
-	return new FieldBox(ctrl->GetParent(), ctrl, min_height, monospace);
+	return new FieldBox(ctrl->GetParent(), ctrl, min_height, monospace, options);
 }
 
 // ---- Segmented ---------------------------------------------------------------------------------------------------
@@ -315,6 +356,157 @@ private:
 
 wxWindow *Segmented(wxWindow *parent, wxRadioButton *first, wxRadioButton *second) {
 	return new SegmentedBox(parent, first, second);
+}
+
+// ---- Switch --------------------------------------------------------------------------------------------------------
+
+Switch::Switch(wxWindow *parent, wxString const& label)
+: wxControl(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE | wxTAB_TRAVERSAL) {
+	SetLabel(label);
+	SetBackgroundStyle(wxBG_STYLE_PAINT);
+	Bind(wxEVT_PAINT, &Switch::OnPaint, this);
+	Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) { });
+	Bind(wxEVT_ENTER_WINDOW, [this](wxMouseEvent &) { hover = true; Refresh(); });
+	Bind(wxEVT_LEAVE_WINDOW, [this](wxMouseEvent &) { hover = false; Refresh(); });
+	Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &) { if (IsEnabled()) { SetFocus(); Toggle(); } });
+	Bind(wxEVT_SET_FOCUS, [this](wxFocusEvent &e) { Refresh(); e.Skip(); });
+	Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent &e) { Refresh(); e.Skip(); });
+	Bind(wxEVT_KEY_DOWN, [this](wxKeyEvent &e) { if (e.GetKeyCode() == WXK_SPACE) Toggle(); else e.Skip(); });
+	theme_listener = theme::AddListener([this] { Refresh(); });
+}
+
+Switch::~Switch() { theme::RemoveListener(theme_listener); }
+
+void Switch::Toggle() {
+	value = !value;
+	Refresh();
+	wxCommandEvent evt(wxEVT_CHECKBOX, GetId());
+	evt.SetEventObject(this);
+	evt.SetInt(value ? 1 : 0);
+	ProcessWindowEvent(evt);
+}
+
+wxSize Switch::DoGetBestSize() const {
+	wxSize t = GetTextExtent(GetLabel());
+	return wxSize(FromDIP(12 + 12 + 8 + 34) + t.x, FromDIP(30));
+}
+
+void Switch::OnPaint(wxPaintEvent &) {
+	wxAutoBufferedPaintDC bdc(this);
+	wxGCDC dc(bdc);
+	auto const& p = theme::Ui();
+	wxSize sz = GetClientSize();
+	wxColour bg = GetParent()->GetBackgroundColour();
+	dc.SetBackground(wxBrush(bg));
+	dc.Clear();
+	if (hover && IsEnabled()) {   // realce da linha, na mesma margem (8 px) da lista de ferramentas
+		dc.SetPen(*wxTRANSPARENT_PEN);
+		dc.SetBrush(wxBrush(Blend(bg, p.text, 0.08)));
+		dc.DrawRoundedRectangle(FromDIP(8), 0, sz.x - FromDIP(16), sz.y, FromDIP(6));
+	}
+	// rótulo à esquerda (12 px), cortado antes do interruptor
+	int tw = FromDIP(34), th = FromDIP(18);
+	int tx = sz.x - FromDIP(12) - tw, ty = (sz.y - th) / 2;
+	dc.SetFont(GetFont());
+	dc.SetTextForeground(IsEnabled() ? (text_colour.IsOk() ? text_colour : p.text) : p.text2);
+	wxString label = GetLabel();
+	wxSize ts = dc.GetTextExtent(label);
+	dc.SetClippingRegion(wxRect(0, 0, std::max(0, tx - FromDIP(6)), sz.y));
+	dc.DrawText(label, FromDIP(12), (sz.y - ts.y) / 2);
+	dc.DestroyClippingRegion();
+	// trilho e bolinha
+	wxColour track = value ? p.accent : Blend(bg, p.text, 0.22);
+	dc.SetPen(*wxTRANSPARENT_PEN);
+	dc.SetBrush(wxBrush(track));
+	dc.DrawRoundedRectangle(tx, ty, tw, th, th / 2.0);
+	int knob = th - FromDIP(6);
+	int kx = value ? tx + tw - knob - FromDIP(3) : tx + FromDIP(3);
+	dc.SetBrush(wxBrush(value ? wxColour(255, 255, 255) : Blend(bg, p.text, 0.80)));
+	dc.DrawEllipse(kx, ty + FromDIP(3), knob, knob);
+	if (HasFocus()) {
+		dc.SetPen(wxPen(p.accent, 1));
+		dc.SetBrush(*wxTRANSPARENT_BRUSH);
+		dc.DrawRoundedRectangle(FromDIP(8), 0, sz.x - FromDIP(16), sz.y, FromDIP(6));
+	}
+}
+
+// ---- Slider ------------------------------------------------------------------------------------------------------
+
+namespace {
+class ThemedSlider final : public wxSlider {
+public:
+	ThemedSlider(wxWindow *parent, wxWindowID id, int value, int min, int max, long style)
+	: wxSlider(parent, id, value, min, max, wxDefaultPosition, wxDefaultSize, style) {
+		Bind(wxEVT_ENTER_WINDOW, [this](wxMouseEvent &e) { hover = true; Refresh(); e.Skip(); });
+		Bind(wxEVT_LEAVE_WINDOW, [this](wxMouseEvent &e) { hover = false; Refresh(); e.Skip(); });
+		Bind(wxEVT_SCROLL_THUMBTRACK, [this](wxScrollEvent &e) { dragging = true; Refresh(); e.Skip(); });
+		Bind(wxEVT_SCROLL_THUMBRELEASE, [this](wxScrollEvent &e) { dragging = false; Refresh(); e.Skip(); });
+		Bind(wxEVT_SCROLL_CHANGED, [this](wxScrollEvent &e) { dragging = false; Refresh(); e.Skip(); });
+		theme_listener = theme::AddListener([this] { Refresh(); });
+	}
+	~ThemedSlider() override { theme::RemoveListener(theme_listener); }
+
+	bool MSWOnNotify(int idCtrl, WXLPARAM lParam, WXLPARAM *result) override {
+		auto *hdr = reinterpret_cast<NMHDR *>(lParam);
+		if (hdr->code != NM_CUSTOMDRAW || !theme::Modern() || hdr->hwndFrom != GetHWND())
+			return wxSlider::MSWOnNotify(idCtrl, lParam, result);
+		auto *d = reinterpret_cast<NMCUSTOMDRAW *>(lParam);
+		if (d->dwDrawStage != CDDS_PREPAINT) { *result = CDRF_DODEFAULT; return true; }
+		Paint(d->hdc);
+		*result = CDRF_SKIPDEFAULT;   // desenhamos tudo (inclusive o foco): nada do desenho nativo
+		return true;
+	}
+
+private:
+	void Paint(HDC hdc) {
+		auto const& p = theme::Ui();
+		RECT client;
+		::GetClientRect(GetHWND(), &client);
+		wxColour bg = GetParent()->GetBackgroundColour();
+		HBRUSH br = CreateSolidBrush(Rgb(bg));
+		FillRect(hdc, &client, br);
+		DeleteObject(br);
+		RECT ch{}, th{};
+		SendMessage(GetHWND(), TBM_GETCHANNELRECT, 0, reinterpret_cast<LPARAM>(&ch));
+		SendMessage(GetHWND(), TBM_GETTHUMBRECT, 0, reinterpret_cast<LPARAM>(&th));
+		std::unique_ptr<wxGraphicsContext> gc(wxGraphicsContext::CreateFromNativeHDC(hdc));
+		if (!gc) return;
+		gc->SetAntialiasMode(wxANTIALIAS_DEFAULT);
+		bool vertical = (GetWindowStyleFlag() & wxSL_VERTICAL) != 0;
+		bool on = IsEnabled();
+		double cx = (th.left + th.right) / 2.0, cy = (th.top + th.bottom) / 2.0;
+		// trilho fino (2 px), no centro do polegar, de ponta a ponta do canal. No trackbar vertical o retângulo do canal
+		// pode vir "deitado" (extensão em left/right): usa o eixo mais longo
+		double thick = std::max(2.0, double(FromDIP(2)));
+		wxColour track = Blend(bg, p.text2, 0.38);
+		gc->SetPen(*wxTRANSPARENT_PEN);
+		gc->SetBrush(wxBrush(on ? track : Blend(bg, p.text2, 0.18)));
+		if (vertical) {
+			bool lying = (ch.right - ch.left) > (ch.bottom - ch.top);
+			double y0 = lying ? ch.left : ch.top, y1 = lying ? ch.right : ch.bottom;
+			gc->DrawRoundedRectangle(cx - thick / 2, y0, thick, y1 - y0, thick / 2);
+		}
+		else gc->DrawRoundedRectangle(ch.left, cy - thick / 2, ch.right - ch.left, thick, thick / 2);
+		// polegar redondo: text2, acento no hover ou ao arrastar
+		double d = FromDIP(12);
+		wxColour fill = !on ? Blend(bg, p.text2, 0.35) : (hover || dragging) ? p.accent : p.text2;
+		gc->SetBrush(wxBrush(fill));
+		gc->DrawEllipse(cx - d / 2, cy - d / 2, d, d);
+		if (HasFocus() && on) {
+			gc->SetPen(wxPen(p.accent, 1));
+			gc->SetBrush(*wxTRANSPARENT_BRUSH);
+			gc->DrawEllipse(cx - d / 2 - 2, cy - d / 2 - 2, d + 4, d + 4);
+		}
+	}
+
+	bool hover = false, dragging = false;
+	int theme_listener = 0;
+};
+}
+
+wxSlider *MakeSlider(wxWindow *parent, wxWindowID id, int value, int min, int max, long style) {
+	if (!theme::Modern()) return new wxSlider(parent, id, value, min, max, wxDefaultPosition, wxDefaultSize, style);
+	return new ThemedSlider(parent, id, value, min, max, style);
 }
 
 }

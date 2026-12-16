@@ -7909,3 +7909,11 @@ msgstr "&Zoom"
 
 msgid "Aspect &ratio"
 msgstr "&Proporção"
+
+# Tensho Edition: etapa 2.7 (area de edicao, audio, painel)
+
+msgid "Edit the style of this line"
+msgstr "Editar o estilo desta linha"
+
+msgid "License"
+msgstr "Licença"

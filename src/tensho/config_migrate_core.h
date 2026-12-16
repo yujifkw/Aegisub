@@ -33,4 +33,23 @@ inline bool ApplyEditionResolution(ResolutionOptions &o) {
 	return changed;
 }
 
+/// 2.7: opções do áudio. O padrão do Edition é a forma de onda mais alta (260 em vez dos 200 de fábrica) e o
+/// karaokê confirmando sozinho ao mover a divisão de uma sílaba (`Audio/Auto/Commit`).
+struct AudioOptions {
+	int display_height = 200;    ///< Audio/Display Height
+	bool auto_commit = false;    ///< Audio/Auto/Commit
+};
+
+inline constexpr int kAudioHeightOld = 200;
+inline constexpr int kAudioHeightNew = 260;
+
+/// Só troca o que ainda está no padrão antigo: altura até 200 (o 200 de fábrica ou menos, por arrasto do divisor;
+/// quem aumentou o áudio de propósito fica como está) e auto-commit desligado. Devolve true se algo mudou.
+inline bool ApplyEditionAudio(AudioOptions &o) {
+	bool changed = false;
+	if (o.display_height <= kAudioHeightOld) { o.display_height = kAudioHeightNew; changed = true; }
+	if (!o.auto_commit) { o.auto_commit = true; changed = true; }
+	return changed;
+}
+
 }

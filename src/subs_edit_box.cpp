@@ -46,6 +46,7 @@
 #include "initial_line_state.h"
 #include "options.h"
 #include "tensho/modern.h" // Tensho Edition
+#include "tensho/ui_mode.h" // Tensho Edition
 #include "placeholder_ctrl.h"
 #include "project.h"
 #include "selection_controller.h"
@@ -127,8 +128,12 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 	style_box = MakeComboBox("Default", wxCB_READONLY, &SubsEditBox::OnStyleChange, _("Style for this line"));
 
 #ifdef _WIN32
-	if (tensho::Modern())
-		style_edit_button = new tensho::skin::GhostButton(this, _("Edit")); // Tensho: botão fantasma
+	if (tensho::Modern()) {
+		auto *ghost = new tensho::skin::GhostButton(this, _("Edit")); // Tensho: botão fantasma, com lápis (2.7)
+		ghost->SetLeadingIcon("pencil");
+		ghost->SetToolTip(_("Edit the style of this line"));
+		style_edit_button = ghost;
+	}
 	else
 #endif
 	style_edit_button = new wxButton(this, -1, _("Edit"), wxDefaultPosition,
@@ -145,12 +150,12 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 	actor_box = new Placeholder<wxComboBox>(this, _("Actor"), wxSize(110, -1), wxCB_DROPDOWN | wxTE_PROCESS_ENTER, _("Actor name for this speech. This is only for reference, and is mainly useless."));
 	Bind(wxEVT_TEXT, &SubsEditBox::OnActorChange, this, actor_box->GetId());
 	Bind(wxEVT_COMBOBOX, &SubsEditBox::OnActorChange, this, actor_box->GetId());
-	top_sizer->Add(Flat(actor_box), wxSizerFlags(2).Center().Border(wxRIGHT));
+	top_sizer->Add(Flat(actor_box, false, "user", _("Actor")), wxSizerFlags(2).Center().Border(wxRIGHT));
 
 	effect_box = new Placeholder<wxComboBox>(this, _("Effect"), wxSize(80,-1), wxCB_DROPDOWN | wxTE_PROCESS_ENTER, _("Effect for this line. This can be used to store extra information for karaoke scripts, or for the effects supported by the renderer."));
 	Bind(wxEVT_TEXT, &SubsEditBox::OnEffectChange, this, effect_box->GetId());
 	Bind(wxEVT_COMBOBOX, &SubsEditBox::OnEffectChange, this, effect_box->GetId());
-	top_sizer->Add(Flat(effect_box), 3, wxALIGN_CENTER, 0);
+	top_sizer->Add(Flat(effect_box, false, "sparkles", _("Effect")), 3, wxALIGN_CENTER, 0);
 
 	char_count = new wxTextCtrl(this, -1, "0", wxDefaultPosition, wxDefaultSize, wxTE_READONLY | wxTE_CENTER);
 	char_count->SetInitialSize(char_count->GetSizeFromText(wxS("000")));
@@ -160,9 +165,29 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 	// Middle controls
 	middle_left_sizer = new wxBoxSizer(wxHORIZONTAL);
 
-	layer = new wxSpinCtrl(this,-1,"",wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER,0,999,0);
-	layer->SetToolTip(_("Layer number"));
-	middle_left_sizer->Add(Flat(layer, true), wxSizerFlags().Center());
+	if (tensho::Modern()) {
+		// Tensho (2.7): sem spinner; a roda do mouse e as setas ↑/↓ mudam o valor (3 dígitos cabem ao lado do ícone)
+		layer_edit = new wxTextCtrl(this, -1, "0", wxDefaultPosition, wxDefaultSize, wxTE_CENTRE | wxTE_PROCESS_ENTER, IntValidator(0, false));
+		layer_edit->SetMaxLength(3);
+		layer_edit->SetToolTip(_("Layer number"));
+		middle_left_sizer->Add(Flat(layer_edit, true, "stack-2", _("Layer number"), 0, wxS("000")), wxSizerFlags().Center());
+		auto step_layer = [this](int delta) {
+			int v = agi::util::mid(0, atoi(layer_edit->GetValue().utf8_str()) + delta, 999);
+			layer_edit->SetValue(std::to_wstring(v)); // dispara wxEVT_TEXT, que grava nas linhas selecionadas
+			layer_edit->SetInsertionPointEnd();
+		};
+		layer_edit->Bind(wxEVT_MOUSEWHEEL, [step_layer](wxMouseEvent &e) { if (e.GetWheelRotation() != 0) step_layer(e.GetWheelRotation() > 0 ? 1 : -1); });
+		layer_edit->Bind(wxEVT_KEY_DOWN, [step_layer](wxKeyEvent &e) {
+			if (e.GetKeyCode() == WXK_UP) step_layer(1);
+			else if (e.GetKeyCode() == WXK_DOWN) step_layer(-1);
+			else e.Skip();
+		});
+	}
+	else {
+		layer = new wxSpinCtrl(this,-1,"",wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER,0,999,0);
+		layer->SetToolTip(_("Layer number"));
+		middle_left_sizer->Add(Flat(layer, true), wxSizerFlags().Center());
+	}
 	middle_left_sizer->AddSpacer(5);
 
 	start_time = MakeTimeCtrl(_("Start time"), TIME_START);
@@ -234,8 +259,13 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 	edit_ctrl->Bind(wxEVT_STC_MODIFIED, &SubsEditBox::OnChange, this);
 	edit_ctrl->SetModEventMask(wxSTC_MOD_INSERTTEXT | wxSTC_MOD_DELETETEXT | wxSTC_STARTACTION);
 
-	Bind(wxEVT_TEXT, &SubsEditBox::OnLayerEnter, this, layer->GetId());
-	Bind(wxEVT_SPINCTRL, &SubsEditBox::OnLayerEnter, this, layer->GetId());
+	if (layer_edit) {
+		Bind(wxEVT_TEXT, &SubsEditBox::OnLayerEnter, this, layer_edit->GetId());
+	}
+	else {
+		Bind(wxEVT_TEXT, &SubsEditBox::OnLayerEnter, this, layer->GetId());
+		Bind(wxEVT_SPINCTRL, &SubsEditBox::OnLayerEnter, this, layer->GetId());
+	}
 	Bind(wxEVT_CHECKBOX, &SubsEditBox::OnCommentChange, this, comment_box->GetId());
 
 	Bind(wxEVT_CHAR_HOOK, &SubsEditBox::OnKeyDown, this);
@@ -252,6 +282,10 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 		context->selectionController->AddSelectionListener(&SubsEditBox::OnSelectedSetChanged, this),
 		context->initialLineState->AddChangeListener(&SubsEditBox::OnLineInitialTextChanged, this),
 	 });
+
+	// Tensho (2.7): Foco esconde Mostrar Original, as margens e o contador; troca de modo vale na hora
+	connections.push_back(OPT_SUB("Tensho/UI Mode", [this](agi::OptionValue const&) { ApplyUiMode(); }));
+	ApplyUiMode();
 
 	context->textSelectionController->SetControl(edit_ctrl);
 	edit_ctrl->SetFocus();
@@ -270,6 +304,7 @@ SubsEditBox::~SubsEditBox() {
 wxTextCtrl *SubsEditBox::MakeMarginCtrl(wxString const& tooltip, int margin, wxString const& commit_msg) {
 	wxTextCtrl *ctrl = new wxTextCtrl(this, -1, "", wxDefaultPosition, wxDefaultSize, wxTE_CENTRE | wxTE_PROCESS_ENTER, IntValidator(0, true));
 	wxWindow *item = Flat(ctrl, true);
+	margin_items[margin] = item;
 	ctrl->SetInitialSize(ctrl->GetSizeFromText(wxS("0000")));
 	ctrl->SetMaxLength(5);
 	ctrl->SetToolTip(tooltip);
@@ -286,7 +321,8 @@ wxTextCtrl *SubsEditBox::MakeMarginCtrl(wxString const& tooltip, int margin, wxS
 
 TimeEdit *SubsEditBox::MakeTimeCtrl(wxString const& tooltip, TimeField field) {
 	TimeEdit *ctrl = new TimeEdit(this, -1, c, "", wxDefaultSize, field == TIME_END);
-	wxWindow *item = Flat(ctrl, true); // Tensho (2.6): só a aparência muda; o TimeEdit é o mesmo
+	// Tensho (2.6): só a aparência muda; o TimeEdit é o mesmo. 2.7: ícone antes do campo, com a dica
+	wxWindow *item = Flat(ctrl, true, field == TIME_START ? "clock" : field == TIME_END ? "flag" : "hourglass", tooltip);
 	ctrl->SetInitialSize(ctrl->GetSizeFromText(wxS(" 0:00:00.000 ")));
 	ctrl->SetToolTip(tooltip);
 	Bind(wxEVT_TEXT, [=, this](wxCommandEvent&) { CommitTimes(field); }, ctrl->GetId());
@@ -323,18 +359,45 @@ wxControl *SubsEditBox::MakeBottomButton(const char *cmd_name) {
 	return btn;
 }
 
-wxWindow *SubsEditBox::Flat(wxWindow *ctrl, [[maybe_unused]] bool monospace) {
+wxWindow *SubsEditBox::Flat(wxWindow *ctrl, [[maybe_unused]] bool monospace, [[maybe_unused]] const char *icon, [[maybe_unused]] wxString const& tip, [[maybe_unused]] int min_width, [[maybe_unused]] wxString const& sample) {
 #ifdef _WIN32
-	if (tensho::Modern()) return tensho::skin::Field(ctrl, FromDIP(28), monospace);
+	if (tensho::Modern()) {
+		tensho::skin::FieldOptions options;
+		options.icon = icon;
+		options.tooltip = tip;
+		options.min_width = min_width;
+		options.sample = sample;
+		return tensho::skin::Field(ctrl, FromDIP(28), monospace, options);
+	}
 #endif
 	return ctrl;
+}
+
+bool SubsEditBox::HidesFocusExtras() const {
+	return tensho::Modern() && tensho::mode::Focus();
+}
+
+void SubsEditBox::ApplyUiMode() {
+	bool show = !HidesFocusExtras();
+	for (wxWindow *item : margin_items)
+		if (item) middle_left_sizer->Show(item, show, true);
+	middle_right_sizer->Show(split_box, show);
+	top_sizer->Show(char_count, show);
+	DoOnSplit(split_box->IsChecked()); // refaz o layout (e esconde o original, se for o caso)
+}
+
+void SubsEditBox::SetLayerValue(int value) {
+	if (layer_edit) change_value(layer_edit, std::to_wstring(value));
+	else layer->SetValue(value);
 }
 
 wxComboBox *SubsEditBox::MakeComboBox(wxString const& initial_text, int style, void (SubsEditBox::*handler)(wxCommandEvent&), wxString const& tooltip) {
 	wxString styles[] = { "Default" };
 	wxComboBox *ctrl = new wxComboBox(this, -1, initial_text, wxDefaultPosition, wxSize(110,-1), 1, styles, style | wxTE_PROCESS_ENTER);
 	ctrl->SetToolTip(tooltip);
-	top_sizer->Add(Flat(ctrl), wxSizerFlags(2).Center().Border(wxRIGHT));
+	// Tensho (2.7): o estilo ganha ícone e largura mínima para uns 14 caracteres (a seta e o ícone ficam de fora)
+	int min_width = ToDIP(GetTextExtent(wxS("0123456789ABCD")).GetWidth()) + 8 + 16 + 2 + 4 + 26;
+	top_sizer->Add(Flat(ctrl, false, "letter-case", tooltip, min_width), wxSizerFlags(2).Center().Border(wxRIGHT));
 	Bind(wxEVT_COMBOBOX, handler, this, ctrl->GetId());
 	return ctrl;
 }
@@ -391,7 +454,7 @@ void SubsEditBox::UpdateFields(int type, bool repopulate_lists) {
 	}
 
 	if (type & AssFile::COMMIT_DIAG_META) {
-		layer->SetValue(line->Layer);
+		SetLayerValue(line->Layer);
 		for (size_t i = 0; i < margin.size(); ++i)
 			change_value(margin[i], std::to_wstring(line->Margin[i]));
 		comment_box->SetValue(line->Comment);
@@ -626,6 +689,7 @@ void SubsEditBox::DoOnSplit(bool show_original) {
 	if (show_original)
 		secondary_editor->SetValue(to_wx(c->initialLineState->GetInitialText()));
 
+	show_original = show_original && !HidesFocusExtras(); // Tensho (2.7): no Foco o original não aparece (a opção não muda)
 	GetSizer()->Show(secondary_editor, show_original);
 	GetSizer()->Show(bottom_sizer, show_original);
 	Fit();
@@ -647,7 +711,8 @@ void SubsEditBox::OnActorChange(wxCommandEvent &evt) {
 }
 
 void SubsEditBox::OnLayerEnter(wxCommandEvent &evt) {
-	SetSelectedRows(&AssDialogue::Layer, evt.GetInt(), _("layer change"), AssFile::COMMIT_DIAG_META);
+	int value = layer_edit ? agi::util::mid(0, atoi(layer_edit->GetValue().utf8_str()), 999) : evt.GetInt();
+	SetSelectedRows(&AssDialogue::Layer, value, _("layer change"), AssFile::COMMIT_DIAG_META);
 }
 
 void SubsEditBox::OnEffectChange(wxCommandEvent &evt) {

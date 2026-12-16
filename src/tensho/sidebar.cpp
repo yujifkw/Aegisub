@@ -32,6 +32,7 @@
 #include <wx/intl.h>
 #include <wx/menu.h>
 #include <wx/panel.h>
+#include <wx/scrolwin.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
@@ -171,6 +172,7 @@ public:
 	std::function<void(int)> on_activate;
 	std::function<void(int, wxPoint)> on_context;
 	bool collapsed = false;
+	bool end_shadow = false;   ///< 2.7: Configurações aberta: sombra no fim da lista, separando-a do cartão de baixo
 
 	explicit SideList(wxWindow *parent) : wxWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE | wxCLIP_CHILDREN) {
 		SetBackgroundStyle(wxBG_STYLE_PAINT);
@@ -345,7 +347,7 @@ private:
 		if (static_cast<int>(r) == hover) {
 			dc.SetPen(*wxTRANSPARENT_PEN);
 			dc.SetBrush(wxBrush(WithAlpha(pal.text, 26)));
-			dc.DrawRoundedRectangle(FromDIP(4), top + FromDIP(1), width - FromDIP(8) - (Thumb().IsEmpty() ? 0 : FromDIP(4)), h - FromDIP(2), FromDIP(6));
+			dc.DrawRoundedRectangle(FromDIP(8), top + FromDIP(1), width - FromDIP(16) - (Thumb().IsEmpty() ? 0 : FromDIP(4)), h - FromDIP(2), FromDIP(6));
 		}
 		int isz = FromDIP(18);
 		if (collapsed) {
@@ -398,6 +400,10 @@ private:
 			dc.SetPen(*wxTRANSPARENT_PEN);
 			dc.SetBrush(wxBrush(WithAlpha(pal.text2, 110)));
 			dc.DrawRoundedRectangle(t, FromDIP(2));
+		}
+		if (end_shadow) {
+			int h = FromDIP(10);
+			bdc.GradientFillLinear(wxRect(0, sz.y - h, sz.x, h), pal.surface, skin::Blend(pal.surface, wxColour(0, 0, 0), theme::IsDark() ? 0.45 : 0.12), wxSOUTH);
 		}
 	}
 };
@@ -470,37 +476,127 @@ private:
 	}
 };
 
+// ---- subtítulo de grupo ("TENSHOSCRIPTS", "LICENÇA"): pequeno, em caixa alta, `text2` ----
+wxStaticText *MakeGroupTitle(wxWindow *parent, wxString const& text) {
+	auto *t = new wxStaticText(parent, wxID_ANY, text.Upper());
+	wxFont f = t->GetFont();
+	f.SetPointSize(std::max(7, f.GetPointSize() - 1));
+	f.SetWeight(wxFONTWEIGHT_SEMIBOLD);
+	t->SetFont(f);
+	return t;
+}
+
+// ---- linha de lista com ícone e seta ("Preferências do Aegisub…"), na mesma margem da lista de ferramentas ----
+class NavRow final : public wxControl {
+public:
+	NavRow(wxWindow *parent, const char *icon, wxString const& label)
+	: wxControl(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE | wxTAB_TRAVERSAL), icon(icon) {
+		SetLabel(label);
+		SetBackgroundStyle(wxBG_STYLE_PAINT);
+		Bind(wxEVT_PAINT, &NavRow::OnPaint, this);
+		Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) { });
+		Bind(wxEVT_ENTER_WINDOW, [this](wxMouseEvent &) { hover = true; Refresh(); });
+		Bind(wxEVT_LEAVE_WINDOW, [this](wxMouseEvent &) { hover = false; Refresh(); });
+		Bind(wxEVT_LEFT_UP, [this](wxMouseEvent &) { Click(); });
+		Bind(wxEVT_SET_FOCUS, [this](wxFocusEvent &e) { Refresh(); e.Skip(); });
+		Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent &e) { Refresh(); e.Skip(); });
+		Bind(wxEVT_KEY_DOWN, [this](wxKeyEvent &e) { if (e.GetKeyCode() == WXK_SPACE || e.GetKeyCode() == WXK_RETURN) Click(); else e.Skip(); });
+		SetCursor(wxCursor(wxCURSOR_HAND));
+	}
+	bool AcceptsFocus() const override { return IsEnabled() && IsShownOnScreen(); }
+	wxSize DoGetBestSize() const override { return wxSize(FromDIP(60), FromDIP(32)); }
+
+private:
+	void Click() {
+		wxCommandEvent evt(wxEVT_BUTTON, GetId());
+		evt.SetEventObject(this);
+		ProcessWindowEvent(evt);
+	}
+
+	void OnPaint(wxPaintEvent &) {
+		wxAutoBufferedPaintDC bdc(this);
+		wxGCDC dc(bdc);
+		auto const& pal = theme::Ui();
+		wxColour bg = GetParent()->GetBackgroundColour();
+		wxSize sz = GetClientSize();
+		dc.SetBackground(wxBrush(bg));
+		dc.Clear();
+		if (hover || HasFocus()) {
+			dc.SetPen(HasFocus() ? wxPen(pal.accent, 1) : *wxTRANSPARENT_PEN);
+			dc.SetBrush(wxBrush(skin::Blend(bg, pal.text, 0.08)));
+			dc.DrawRoundedRectangle(FromDIP(8), 0, sz.x - FromDIP(16), sz.y, FromDIP(6));
+		}
+		auto draw = [&](const char *id, int x) {
+			wxBitmapBundle ic = icons::ById(id, 18, pal.text, pal.text2);
+			if (!ic.IsOk()) return;
+			wxBitmap bmp = ic.GetBitmapFor(this);
+			if (bmp.IsOk()) dc.DrawBitmap(bmp, x, (sz.y - bmp.GetLogicalHeight()) / 2, true);
+		};
+		draw(icon.c_str(), FromDIP(12));
+		wxString label = GetLabel();
+		int left = FromDIP(12 + 18 + 10), right = sz.x - FromDIP(12 + 18 + 6);
+		dc.SetFont(GetFont());
+		dc.SetTextForeground(pal.text);
+		wxSize ts = dc.GetTextExtent(label);
+		dc.SetClippingRegion(wxRect(left, 0, std::max(0, right - left), sz.y));
+		dc.DrawText(label, left, (sz.y - ts.y) / 2);
+		dc.DestroyClippingRegion();
+		draw("chevron-right", sz.x - FromDIP(12 + 18));
+	}
+
+	std::string icon;
+	bool hover = false;
+};
+
+// ---- corpo rolável das Configurações: com pouca altura, rola por dentro e a lista de ferramentas não some ----
+class ScrollBody final : public wxScrolled<wxWindow> {
+public:
+	int max_height = 100000;
+
+	explicit ScrollBody(wxWindow *parent) : wxScrolled<wxWindow>(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE | wxVSCROLL | wxCLIP_CHILDREN) {
+		SetScrollRate(0, FromDIP(10));
+		ShowScrollbars(wxSHOW_SB_NEVER, wxSHOW_SB_DEFAULT);
+	}
+
+	int ContentHeight() const { return GetSizer() ? GetSizer()->CalcMin().y : 0; }
+
+	wxSize DoGetBestSize() const override { return wxSize(FromDIP(60), std::min(ContentHeight(), max_height)); }
+};
+
 // ---- rodapé: chave de licença ----
-class LicenseBox final : public wxPanel {
+class LicenseBox final : public wxWindow {
 public:
 	wxTextCtrl *edit;
-	wxButton *save, *remove, *change;
+	wxWindow *edit_box;
+	skin::GhostButton *save, *remove, *change;
 	bool editing = false;   ///< com chave salva, o campo so aparece depois de "Trocar chave"
 	wxStaticText *title, *status;
 	std::function<void()> on_changed;
 	std::function<void()> on_relayout;   ///< a altura mudou: quem contém o campo refaz o layout
 
-	explicit LicenseBox(wxWindow *parent) : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL) {
-		title = new wxStaticText(this, wxID_ANY, _("License key"));
-		wxFont f = title->GetFont();
-		f.SetWeight(wxFONTWEIGHT_SEMIBOLD);
-		title->SetFont(f);
+	explicit LicenseBox(wxWindow *parent) : wxWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL) {
+		title = MakeGroupTitle(this, _("License"));
 		edit = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition, wxSize(FromDIP(60), -1), wxTE_PROCESS_ENTER);
 		edit->SetHint("TS-XXXX-XXXX-XXXX-XXXX");
 		edit->SetMaxLength(40);
-		save = new wxButton(this, wxID_ANY, _("Save"), wxDefaultPosition, wxSize(FromDIP(40), -1));
-		remove = new wxButton(this, wxID_ANY, _("Remove"), wxDefaultPosition, wxSize(FromDIP(40), -1));
-		change = new wxButton(this, wxID_ANY, _("Change key"), wxDefaultPosition, wxSize(FromDIP(40), -1));
+		skin::FieldOptions fo;
+		fo.inset = true;
+		edit_box = skin::Field(edit, FromDIP(28), false, fo);
+		save = new skin::GhostButton(this, _("Save"));
+		save->SetAccentText(true);
+		remove = new skin::GhostButton(this, _("Remove"));
+		remove->SetDanger(true);
+		change = new skin::GhostButton(this, _("Change key"));
 		status = new wxStaticText(this, wxID_ANY, "");
 		auto *buttons = new wxBoxSizer(wxHORIZONTAL);
-		buttons->Add(save, 1, wxRIGHT, FromDIP(6));
-		buttons->Add(change, 1, wxRIGHT, FromDIP(6));
-		buttons->Add(remove, 1);
+		buttons->Add(save, 0, wxRIGHT, FromDIP(6));
+		buttons->Add(change, 0, wxRIGHT, FromDIP(6));
+		buttons->Add(remove, 0);
 		auto *s = new wxBoxSizer(wxVERTICAL);
 		s->Add(title, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
-		s->Add(edit, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
-		s->Add(buttons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
-		s->Add(status, 0, wxEXPAND | wxALL, FromDIP(12));
+		s->Add(edit_box, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(8));
+		s->Add(buttons, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(8));
+		s->Add(status, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, FromDIP(8));
 		SetSizer(s);
 		edit->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent &) { Save(); });
 		save->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { Save(); });
@@ -509,10 +605,8 @@ public:
 		SetBackgroundStyle(wxBG_STYLE_PAINT);
 		Bind(wxEVT_PAINT, [this](wxPaintEvent &) {
 			wxAutoBufferedPaintDC dc(this);
-			dc.SetBackground(wxBrush(theme::Ui().surface));
+			dc.SetBackground(wxBrush(theme::Ui().surface2));
 			dc.Clear();
-			dc.SetPen(wxPen(theme::Ui().border_solid, 1));
-			dc.DrawLine(0, 0, GetClientSize().x, 0);
 		});
 		Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) { });
 		ApplyTheme();
@@ -521,10 +615,12 @@ public:
 
 	void ApplyTheme() {
 		auto const& pal = theme::Ui();
-		SetBackgroundColour(pal.surface);
-		title->SetForegroundColour(pal.text);
-		edit->SetBackgroundColour(pal.surface2);
+		SetBackgroundColour(pal.surface2);   // o cartão das Configurações
+		title->SetBackgroundColour(pal.surface2);
+		title->SetForegroundColour(pal.text2);
+		edit->SetBackgroundColour(pal.surface);
 		edit->SetForegroundColour(pal.text);
+		status->SetBackgroundColour(pal.surface2);
 		status->SetForegroundColour(pal.text2);
 		Refresh();
 	}
@@ -543,7 +639,7 @@ public:
 		// Tensho: com a chave salva, o campo e o Salvar somem; "Trocar chave" os traz de volta
 		bool has = !SavedKey().empty();
 		bool show_edit = !has || editing;
-		edit->Show(show_edit);
+		edit_box->Show(show_edit);
 		save->Show(show_edit);
 		change->Show(has && !editing);
 		remove->Show(has);
@@ -584,7 +680,9 @@ public:
 };
 
 // ---- rodapé: Configurações (idioma, Alpha 100, atualização automática, licença, Preferências) ----
-class SettingsBox final : public wxPanel {
+// Fechada: uma linha (engrenagem, título e seta). Aberta: vira um cartão em `surface2`, com borda de 1 px no topo,
+// grupos com subtítulo em caixa alta e, se faltar altura, rolagem interna.
+class SettingsBox final : public wxWindow {
 public:
 	LicenseBox *license = nullptr;
 	std::function<void()> on_relayout;
@@ -592,32 +690,46 @@ public:
 	std::function<void()> on_expand_panel; ///< com o painel recolhido, o clique no ícone abre o painel
 	std::function<void()> on_preferences;
 
-	explicit SettingsBox(wxWindow *parent) : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL) {
+	explicit SettingsBox(wxWindow *parent) : wxWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL) {
 		SetBackgroundStyle(wxBG_STYLE_PAINT);
 		head = new Head(this);
-		body = new wxPanel(this, wxID_ANY);
+		body = new ScrollBody(this);
 		license = new LicenseBox(body);
 
+		scripts_title = MakeGroupTitle(body, "TenshoScripts");
 		lang_label = new wxStaticText(body, wxID_ANY, _("Language"));
 		lang = new wxChoice(body, wxID_ANY);
 		lang->Append(wxString::FromUTF8("Portugu\xC3\xAAs"));
 		lang->Append("English");
-		alpha = new wxCheckBox(body, wxID_ANY, _("Alpha as 0 to 100%"));
-		update = new wxCheckBox(body, wxID_ANY, _("Update automatically"));
+		skin::FieldOptions fo;
+		fo.inset = true;
+		lang_box = skin::Field(lang, FromDIP(28), false, fo);
+		alpha = new skin::Switch(body, _("Alpha as 0 to 100%"));
+		update = new skin::Switch(body, _("Update automatically"));
 		update->SetToolTip(_("Used by the TenshoScripts loader outside of the Edition; here the Mod updates itself."));
-		scripts_title = new wxStaticText(body, wxID_ANY, "TenshoScripts");
-		prefs = new skin::GhostButton(body, _("Aegisub preferences..."));
+		prefs = new NavRow(body, "adjustments", _("Aegisub preferences..."));
+		divider = new wxWindow(body, wxID_ANY, wxDefaultPosition, wxSize(-1, 1));
+		divider->Bind(wxEVT_PAINT, [this](wxPaintEvent &) {
+			wxPaintDC dc(divider);
+			dc.SetBackground(wxBrush(theme::Ui().border_solid));
+			dc.Clear();
+		});
 
+		// todas as linhas usam a mesma margem lateral da lista de ferramentas: texto a 12 DIP (os realces, a 8)
+		const int m = FromDIP(12);
 		auto *lrow = new wxBoxSizer(wxHORIZONTAL);
 		lrow->Add(lang_label, 1, wxALIGN_CENTER_VERTICAL);
-		lrow->Add(lang, 0, wxALIGN_CENTER_VERTICAL);
+		lrow->Add(lang_box, 0, wxALIGN_CENTER_VERTICAL);
 		auto *b = new wxBoxSizer(wxVERTICAL);
-		b->Add(scripts_title, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
-		b->Add(lrow, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(8));
-		b->Add(alpha, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(8));
-		b->Add(update, 0, wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, FromDIP(8));
-		b->Add(license, 0, wxEXPAND);
-		b->Add(prefs, 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(8));
+		b->Add(scripts_title, 0, wxLEFT | wxRIGHT | wxTOP, m);
+		b->Add(lrow, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, m);
+		b->AddSpacer(FromDIP(4));
+		b->Add(alpha, 0, wxEXPAND);
+		b->Add(update, 0, wxEXPAND);
+		b->Add(license, 0, wxEXPAND | wxTOP, FromDIP(4));
+		b->Add(divider, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, m);
+		b->AddSpacer(FromDIP(4));
+		b->Add(prefs, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
 		body->SetSizer(b);
 
 		auto *s = new wxBoxSizer(wxVERTICAL);
@@ -637,7 +749,7 @@ public:
 		prefs->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { if (on_preferences) on_preferences(); });
 		Bind(wxEVT_PAINT, [this](wxPaintEvent &) {
 			wxAutoBufferedPaintDC dc(this);
-			dc.SetBackground(wxBrush(theme::Ui().surface));
+			dc.SetBackground(wxBrush(Open() && !collapsed ? theme::Ui().surface2 : theme::Ui().surface));
 			dc.Clear();
 			dc.SetPen(wxPen(theme::Ui().border_solid, 1));
 			dc.DrawLine(0, 0, GetClientSize().x, 0);
@@ -652,6 +764,14 @@ public:
 
 	void SetCollapsed(bool c) { collapsed = c; head->collapsed = c; Apply(); }
 
+	/// Altura máxima do corpo (px): o resto do painel fica para a lista de ferramentas. Devolve true se mudou.
+	bool SetMaxBodyHeight(int px) {
+		px = std::max(px, FromDIP(90));
+		if (body->max_height == px) return false;
+		body->max_height = px;
+		return true;
+	}
+
 	/// Relê o arquivo (outro programa, ou o loader, pode ter mexido).
 	void Load() {
 		std::string conf = ReadConf();
@@ -662,22 +782,26 @@ public:
 
 	void ApplyTheme() {
 		auto const& pal = theme::Ui();
-		body->SetBackgroundColour(pal.surface);
+		body->SetBackgroundColour(pal.surface2);
 		SetBackgroundColour(pal.surface);
-		for (wxWindow *w : {static_cast<wxWindow *>(lang_label), static_cast<wxWindow *>(alpha), static_cast<wxWindow *>(update)}) {
-			w->SetBackgroundColour(pal.surface);
-			w->SetForegroundColour(pal.text);
-		}
-		scripts_title->SetBackgroundColour(pal.surface);
+		head->SetBackgroundColour(pal.surface);
+		lang_label->SetBackgroundColour(pal.surface2);
+		lang_label->SetForegroundColour(pal.text);
+		scripts_title->SetBackgroundColour(pal.surface2);
 		scripts_title->SetForegroundColour(pal.text2);
+		lang->SetBackgroundColour(pal.surface);
+		lang->SetForegroundColour(pal.text);
+		divider->SetBackgroundColour(pal.border_solid);
 		license->ApplyTheme();
 		head->Refresh();
+		body->Refresh();
 		Refresh();
 	}
 
 	void Relayout() {
 		body->InvalidateBestSize();
 		body->Layout();
+		body->FitInside();
 		InvalidateBestSize();
 		Layout();
 		Refresh();
@@ -694,7 +818,8 @@ public:
 	std::string State() const {
 		return std::string("settings=") + (Open() ? "open" : "closed") + " lang=" + (lang->GetSelection() == 0 ? "pt" : "en") +
 		       " alpha=" + BoolText(alpha->GetValue()) + " update=" + BoolText(update->GetValue()) +
-		       " keyfocus=" + (license->edit->HasFocus() ? "1" : "0");
+		       " keyfocus=" + (license->edit->HasFocus() ? "1" : "0") +
+		       " body=" + std::to_string(body->GetSize().y) + "/" + std::to_string(body->ContentHeight());
 	}
 	void TestLang(std::string const& v) { lang->SetSelection(v == "pt" ? 0 : 1); Set(kLangConfKey, v == "pt" ? "pt" : "en"); }
 	void TestAlpha(bool v) { alpha->SetValue(v); Set(kAlpha100ConfKey, BoolText(v)); }
@@ -725,13 +850,14 @@ private:
 			wxAutoBufferedPaintDC bdc(this);
 			wxGCDC dc(bdc);
 			auto const& pal = theme::Ui();
-			dc.SetBackground(wxBrush(pal.surface));
+			wxColour bg = open ? pal.surface2 : pal.surface;
+			dc.SetBackground(wxBrush(bg));
 			dc.Clear();
 			wxSize sz = GetClientSize();
-			if (hover) {
+			if (hover) {   // realce a 8 DIP das bordas, como na lista
 				dc.SetPen(*wxTRANSPARENT_PEN);
-				dc.SetBrush(wxBrush(pal.surface2));
-				dc.DrawRoundedRectangle(FromDIP(6), FromDIP(4), sz.x - FromDIP(12), sz.y - FromDIP(8), FromDIP(6));
+				dc.SetBrush(wxBrush(skin::Blend(bg, pal.text, 0.08)));
+				dc.DrawRoundedRectangle(FromDIP(8), FromDIP(4), sz.x - FromDIP(16), sz.y - FromDIP(8), FromDIP(6));
 			}
 			auto draw = [&](const char *id, int x) {
 				wxBitmapBundle ic = icons::ById(id, 18, pal.text, pal.text2);
@@ -743,15 +869,15 @@ private:
 				draw("settings", (sz.x - FromDIP(18)) / 2);
 				return;
 			}
-			draw("settings", FromDIP(14));
+			draw("settings", FromDIP(12));
 			wxFont f = GetFont();
 			f.SetWeight(wxFONTWEIGHT_SEMIBOLD);
 			dc.SetFont(f);
 			dc.SetTextForeground(pal.text);
 			wxString label = _("Settings");
 			wxSize ts = dc.GetTextExtent(label);
-			dc.DrawText(label, FromDIP(14 + 18 + 8), (sz.y - ts.y) / 2);
-			draw(open ? "chevron-up" : "chevron-down", sz.x - FromDIP(14 + 18));
+			dc.DrawText(label, FromDIP(12 + 18 + 8), (sz.y - ts.y) / 2);
+			draw(open ? "chevron-up" : "chevron-down", sz.x - FromDIP(12 + 18));
 		}
 	};
 
@@ -775,11 +901,12 @@ private:
 	}
 
 	Head *head = nullptr;
-	wxPanel *body = nullptr;
+	ScrollBody *body = nullptr;
 	wxStaticText *lang_label = nullptr, *scripts_title = nullptr;
 	wxChoice *lang = nullptr;
-	wxCheckBox *alpha = nullptr, *update = nullptr;
-	skin::GhostButton *prefs = nullptr;
+	wxWindow *lang_box = nullptr, *divider = nullptr;
+	skin::Switch *alpha = nullptr, *update = nullptr;
+	NavRow *prefs = nullptr;
 	bool collapsed = false;
 	agi::signal::Connection open_conn;
 };
@@ -804,6 +931,8 @@ public:
 		sizer->Add(list, 1, wxEXPAND);
 		sizer->Add(settings, 0, wxEXPAND);
 		SetSizer(sizer);
+		Bind(wxEVT_SIZE, [this](wxSizeEvent &e) { UpdateSettingsCap(); e.Skip(); });
+		shadow_conn = OPT_SUB(kSettingsOpenOpt, [this](agi::OptionValue const&) { UpdateSettingsCap(); UpdateShadow(); });
 
 		header->on_toggle = [this] { ToggleCollapsed(this->ctx); };
 		list->on_activate = [this](int r) { Activate(r); };
@@ -983,6 +1112,17 @@ public:
 		list->SetRows(std::move(rows));
 	}
 
+	/// Altura máxima do corpo das Configurações: o resto fica para a lista de ferramentas (que não pode sumir)
+	void UpdateSettingsCap() {
+		int cap = GetClientSize().y - header->GetMinSize().y - FromDIP(38) - FromDIP(170);
+		if (settings->SetMaxBodyHeight(cap)) settings->Relayout();
+	}
+
+	void UpdateShadow() {
+		bool on = OptBool(kSettingsOpenOpt, false) && !Collapsed();
+		if (list->end_shadow != on) { list->end_shadow = on; list->Refresh(); }
+	}
+
 	void ApplyVisible(bool relayout = true) {
 		if (!card) return;
 		bool v = Visible();
@@ -998,6 +1138,7 @@ public:
 		header->collapsed = c;
 		header->UpdateTip();
 		settings->SetCollapsed(c);
+		UpdateShadow();
 		int extra = theme::Modern() ? 14 : 0;
 		SetMinSize(wxSize(FromDIP((c ? kCollapsedWidth : kExpandedWidth) - extra), -1));
 		Rebuild();
@@ -1080,7 +1221,7 @@ private:
 	Sections layout;
 	bool rebuild_pending = false;
 	int theme_listener = 0;
-	agi::signal::Connection fav_conn, vis_conn, col_conn, hotkey_conn, scripts_conn, local_conn;
+	agi::signal::Connection fav_conn, vis_conn, col_conn, hotkey_conn, scripts_conn, local_conn, shadow_conn;
 };
 
 Panel *PanelOf(agi::Context *c) {

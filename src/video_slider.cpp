@@ -191,8 +191,8 @@ void VideoSlider::OnPaint(wxPaintEvent &) {
 	wxColour high = wxSystemSettings::GetColour(wxSYS_COLOUR_3DLIGHT);
 	wxColour face = wxSystemSettings::GetColour(wxSYS_COLOUR_3DFACE);
 #ifdef _WIN32
-	if (tensho::theme::IsDark()) { // Tensho: cores do tema no lugar das 3D do sistema
-		face = tensho::theme::Ui().window;
+	if (tensho::theme::IsDark() || tensho::theme::Modern()) { // Tensho: cores do tema no lugar das 3D do sistema; fundo = o do cartão (2.7)
+		face = tensho::theme::Modern() ? tensho::theme::Ui().surface : tensho::theme::Ui().window;
 		shad = tensho::theme::Ui().border_solid;
 		high = tensho::theme::Ui().text2;
 	}

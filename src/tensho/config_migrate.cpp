@@ -35,6 +35,18 @@ void Run() {
 		migrations.emplace_back("2.5-resolution");
 	}
 
+	// 2.7: forma de onda mais alta e karaoke confirmando sozinho
+	if (!done("2.7-audio")) {
+		AudioOptions o;
+		o.display_height = static_cast<int>(OPT_GET("Audio/Display Height")->GetInt());
+		o.auto_commit = OPT_GET("Audio/Auto/Commit")->GetBool();
+		if (ApplyEditionAudio(o)) {
+			OPT_SET("Audio/Display Height")->SetInt(o.display_height);
+			OPT_SET("Audio/Auto/Commit")->SetBool(o.auto_commit);
+		}
+		migrations.emplace_back("2.7-audio");
+	}
+
 	OPT_SET("Tensho/Config Migrations")->SetListString(std::move(migrations));
 }
 

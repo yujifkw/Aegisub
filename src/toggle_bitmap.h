@@ -50,7 +50,14 @@ class ToggleBitmap final : public wxControl {
 
 	void OnMouseEvent(wxMouseEvent &evt);
 	void OnPaint(wxPaintEvent &evt);
+#ifdef _WIN32
+	bool hover = false; // Tensho (2.7)
+	int theme_listener = 0;
+#endif
 
 public:
 	ToggleBitmap(wxWindow *parent, agi::Context *context, const char *command, int icon_size, const char *ht_ctx, wxSize const& size = wxDefaultSize);
+#ifdef _WIN32
+	~ToggleBitmap() override;
+#endif
 };
