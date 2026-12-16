@@ -5,7 +5,10 @@
 
 #include "options.h"
 
+#include <libaegisub/color.h>
+#include <libaegisub/exception.h>
 #include <libaegisub/option.h>
+#include <libaegisub/option_value.h>
 
 #include <algorithm>
 #include <string>
@@ -45,6 +48,26 @@ void Run() {
 			OPT_SET("Audio/Auto/Commit")->SetBool(o.auto_commit);
 		}
 		migrations.emplace_back("2.7-audio");
+	}
+
+	// 2.12: comentários e pastas com cor própria no tema escuro. Quem aplicou o tensho-escuro antes da versão
+	// final do tema ficou com as cores antigas (quase iguais ao fundo), e o tema só repinta ao ser trocado.
+	// Troca só o valor que ainda for exatamente o antigo: cor escolhida pelo usuário fica como está.
+	if (!done("2.12-grid-colours")) {
+		struct Swap { const char *opt, *old_value, *new_value; };
+		static const Swap swaps[] = {
+			{"Colour/Subtitle Grid/Background/Comment", "rgb(38, 40, 54)", "rgb(50, 41, 70)"},
+			{"Colour/Subtitle Grid/Background/Selected Comment", "rgb(44, 54, 78)", "rgb(74, 60, 106)"},
+			{"Colour/Subtitle Grid/Background/Open Fold", "rgb(42, 42, 46)", "rgb(50, 44, 31)"},
+			{"Colour/Subtitle Grid/Background/Closed Fold", "rgb(54, 54, 60)", "rgb(72, 58, 30)"},
+		};
+		for (auto const& s : swaps) {
+			try {
+				if (OPT_GET(s.opt)->GetColor() == agi::Color(s.old_value))
+					OPT_SET(s.opt)->SetColor(agi::Color(s.new_value));
+			} catch (agi::Exception const&) { }
+		}
+		migrations.emplace_back("2.12-grid-colours");
 	}
 
 	OPT_SET("Tensho/Config Migrations")->SetListString(std::move(migrations));

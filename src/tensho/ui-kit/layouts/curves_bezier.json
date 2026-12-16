@@ -139,5 +139,20 @@
         }
       ]
     }
-  ]
+  ],
+  "memo_remember": {
+    "key": "curves",
+    "controls": [
+      "bx1",
+      "by1",
+      "bx2",
+      "by2"
+    ],
+    "defaults": [
+      0.42,
+      0,
+      0.58,
+      1
+    ]
+  }
 }

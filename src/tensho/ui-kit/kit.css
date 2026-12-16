@@ -160,7 +160,7 @@ html.busy .form, html.busy .footer { pointer-events: none; opacity: .85; transit
 
 .curverow { display: block; }
 .curve { display: flex; flex-direction: column; gap: 14px; align-items: center; min-width: 0; }   /* gráfico no topo, centralizado; opções embaixo */
-.curve-plot { display: flex; gap: 6px; flex: 0 0 auto; align-items: flex-start; }
+.curve-plot { position: relative; display: flex; gap: 6px; flex: 0 0 auto; align-items: flex-start; }
 .curve-svg { display: block; flex: 0 0 auto; touch-action: none; user-select: none; }
 .curve-box { fill: color-mix(in srgb, var(--surface2) 70%, transparent); stroke: var(--border); stroke-width: 1; }
 .curve-grid { stroke: var(--border); stroke-width: 1; opacity: .7; }
@@ -173,10 +173,10 @@ html.busy .form, html.busy .footer { pointer-events: none; opacity: .85; transit
 .curve-handle.drag { cursor: grabbing; }
 .curve-handle:focus-visible, .curve-handle.drag { stroke-width: 4; }
 @media (hover: hover) { .curve-handle:hover { stroke-width: 4; } }
-.curve-rail { position: relative; width: 12px; height: 100%; align-self: stretch; }
+.curve-rail { position: absolute; right: 4px; top: 0; bottom: 0; width: 12px; }   /* 2.12: a bolinha de prévia fica dentro da área do gráfico (margem direita do SVG) */
 .curve-rail::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--border); border-radius: 1px; }
 .curve-rail i { position: absolute; left: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); top: var(--r0, 224px); }
-.curve:not(.ease) { flex-direction: row; align-items: flex-start; gap: 28px; }   /* 2.11: gráfico à esquerda, opções e valores à direita */
+.curve:not(.ease) { flex-direction: row; align-items: center; gap: 28px; }   /* 2.11: gráfico à esquerda, opções e valores à direita */
 .curve-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; width: 100%; }
 .curve:not(.ease) .curve-side { width: auto; flex: 1 1 260px; min-width: 250px; }
 .curve.ease .curve-bar { justify-content: center; }

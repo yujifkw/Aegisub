@@ -650,6 +650,17 @@
   /** Valor a guardar ao aplicar: o estado, só com o "Lembrar último" ligado; senão desliga (a próxima abertura começa limpa). */
   H.toggleStore = function (state, rememberOn) { return rememberOn && state ? '1' : '0'; };
 
+  /** 2.12: estado do "Lembrar último" guardado pelo kit (chave `remember:<id>`): sem nada guardado, vale ligado (como o Lua da aba Simples). */
+  H.memoRemInitial = function (memo, key) { return !memo || memo[key] === undefined ? true : memo[key] === '1'; };
+
+  /** 2.12: curva guardada como texto "x1,y1,x2,y2" (4 números finitos) ou null. */
+  H.memoCurveParse = function (s) {
+    if (typeof s !== 'string') return null;
+    const p = s.split(',').map((x) => Number(x));
+    return p.length === 4 && p.every((x) => isFinite(x)) ? H.clampCurve(p) : null;
+  };
+  H.memoCurveFormat = function (v) { return v.map((x) => String(Math.round(Number(x) * 1e4) / 1e4)).join(','); };
+
   /** Avisos do layout (`warn: [{ when, text, tab }]`) que valem para o diálogo: `when` é uma propriedade verdadeira do diálogo. */
   H.warnList = function (layout, dialog, lang) {
     const out = [];
@@ -971,7 +982,7 @@
   let persistHook = null;   // 2.11: guarda o estado dos interruptores que o kit lembra (liga em render)
   function submit(index, keep) {
     if (sent) return;
-    if (!keep && persistHook) persistHook(index);
+    if (persistHook) persistHook(index, !!keep);
     sent = true;
     if (keep) document.documentElement.classList.add('busy');   // o Lua vai mandar o próximo diálogo para esta mesma janela
     post({ type: 'submit', button: index, values: collect(), keep: !!keep });
@@ -986,8 +997,8 @@
   function buildCurve(item) {
     const cs = item.controls;
     let v = H.clampCurve(cs.map((c) => Number(c.value) || 0));
-    const UX = 232, UY = 150, PX = 14, PY = 14;   // ~260 px de largura (quadrado 0..1 com 232 px)
-    const X0 = -0.04, X1 = 1.04, Y0 = -0.7, Y1 = 1.7;
+    const UX = 232, UY = 150, PX = 14, PY = 8;   // ~260 px de largura (quadrado 0..1 com 232 px)
+    const X0 = -0.04, X1 = 1.04, Y0 = -0.62, Y1 = 1.62;   // 2.12: só o overshoot que a curva aceita (CURVE_RANGE), sem sobra em cima e embaixo
     const W = Math.round((X1 - X0) * UX + 2 * PX), Hh = Math.round((Y1 - Y0) * UY + 2 * PY);
     const gx = (x) => PX + (x - X0) * UX, gy = (y) => PY + (Y1 - y) * UY;
 
@@ -1746,7 +1757,28 @@
     const plan = picked ? picked.plan : null;
     const tabs = plan ? H.resolveTabs(layout, dialog.buttons, picked.id || dialog.layout || '', lang) : null;
     const modes = plan && plan.modes ? H.resolveModes(plan.modes, dialog.buttons, lang) : null;
-    const { form, remember, setTab, getMode } = plan ? renderLayout(plan, tabs, modes) : renderAuto();
+    // 2.12: "Lembrar último" compartilhado entre as abas (Curves): o kit guarda o estado em `remember:<id>` e, quando o layout
+    // lista `controls`, a curva em `curve:<id>`. Sem o checkbox do Lua (aba Bézier), o kit desenha o interruptor no rodapé.
+    const mr = layout && layout.memo_remember;
+    const mrKey = mr ? 'remember:' + mr.key : null;
+    const mrCtl = mr ? H.findRemember(dialog.controls) : null;
+    let mrOn = true;
+    if (mr) {
+      mrOn = H.memoRemInitial(memo, mrKey);
+      if (mrCtl) { if (memo[mrKey] !== undefined) mrCtl.value = mrOn; else mrOn = mrCtl.value === true; }
+      if (mr.controls) {
+        const vals = mrOn ? H.memoCurveParse(memo['curve:' + mr.key]) : (mr.defaults || null);
+        if (vals) mr.controls.forEach((n, i) => { const c = dialog.controls.find((x) => x.name === n); if (c) c.value = vals[i]; });
+      }
+    }
+    let { form, remember, setTab, getMode } = plan ? renderLayout(plan, tabs, modes) : renderAuto();
+    let mrSynth = null;
+    if (mr && !mrCtl && !remember) {
+      mrSynth = { cls: 'checkbox', name: null, label: lang === 'pt' ? 'Lembrar Último' : 'Remember Last', value: mrOn };
+      remember = createNode(mrSynth, 4, [mrSynth], {});
+      remember.classList.add('remember');
+      remember.title = lang === 'pt' ? 'Guarda estas opções e reabre a janela com elas na próxima vez.' : 'Saves these options and reopens the window with them next time.';
+    }
     if (plan) document.documentElement.classList.add('has-layout');
     const tabsUnknown = !!(layout && layout.tabs && !tabs);   // abas declaradas que não deu para reconhecer: os botões voltam ao rodapé
 
@@ -1763,7 +1795,15 @@
     const togState = toggles.map((t) => H.toggleInitial(memo, H.memoKey(layoutId, t.id), !!(remCtl && remCtl.value === true)));
     const applyIdx = () => (tabs && tabs.kind === 'local' && tabs.tabs[activeLocal].apply >= 0 ? tabs.tabs[activeLocal].apply : roles.enter);
     const target = (i) => (toggles.length ? H.toggleTarget(toggles, togState, roles.enter, i) : i);
-    persistHook = toggles.length ? (index) => {
+    persistHook = (mr || toggles.length) ? (index, keep) => {
+      if (index === roles.esc) return;
+      if (mr) {
+        const gm = mrSynth ? getters.get(mrSynth) : (mrCtl && getters.get(mrCtl));
+        const on = !!(gm && gm());
+        root.tensho.memoSet(mrKey, on ? '1' : '0');
+        if (mr.controls && on) { const all = collect(); root.tensho.memoSet('curve:' + mr.key, H.memoCurveFormat(mr.controls.map((n) => all[n]))); }
+      }
+      if (keep || !toggles.length) return;
       if (index !== roles.enter && !toggles.some((t) => t.button === index)) return;
       const g = remCtl && getters.get(remCtl);
       const remOn = !!(g && g());

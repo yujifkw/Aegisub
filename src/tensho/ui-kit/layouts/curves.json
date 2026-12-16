@@ -87,5 +87,8 @@
   "columns": [
     "auto",
     "1fr"
-  ]
+  ],
+  "memo_remember": {
+    "key": "curves"
+  }
 }
