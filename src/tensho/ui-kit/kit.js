@@ -650,6 +650,11 @@
   /** Valor a guardar ao aplicar: o estado, só com o "Lembrar último" ligado; senão desliga (a próxima abertura começa limpa). */
   H.toggleStore = function (state, rememberOn) { return rememberOn && state ? '1' : '0'; };
 
+  /** 2.12: faixa vertical do gráfico do Bézier para a curva atual (a altura em px é fixa; muda só a escala). */
+  H.curveYRange = function (v) {
+    return [Math.min(0, v[1], v[3]) - 0.08, Math.max(1, v[1], v[3]) + 0.08];
+  };
+
   /** 2.12: estado do "Lembrar último" guardado pelo kit (chave `remember:<id>`): sem nada guardado, vale ligado (como o Lua da aba Simples). */
   H.memoRemInitial = function (memo, key) { return !memo || memo[key] === undefined ? true : memo[key] === '1'; };
 
@@ -997,23 +1002,29 @@
   function buildCurve(item) {
     const cs = item.controls;
     let v = H.clampCurve(cs.map((c) => Number(c.value) || 0));
-    const UX = 232, UY = 150, PX = 14, PY = 8;   // ~260 px de largura (quadrado 0..1 com 232 px)
-    const X0 = -0.04, X1 = 1.04, Y0 = -0.62, Y1 = 1.62;   // 2.12: só o overshoot que a curva aceita (CURVE_RANGE), sem sobra em cima e embaixo
-    const W = Math.round((X1 - X0) * UX + 2 * PX), Hh = Math.round((Y1 - Y0) * UY + 2 * PY);
+    const UX = 232, PX = 14, PY = 8, AH = 248;   // ~260 px de largura (quadrado 0..1 com 232 px); área útil de 248 px de altura
+    const X0 = -0.04, X1 = 1.04;
+    // 2.12: a altura é fixa; a escala vertical (UY, ymax) acompanha a curva (H.curveYRange), então a janela não muda de tamanho
+    let UY = AH / 1.16, Y1 = 1.08;
+    const W = Math.round((X1 - X0) * UX + 2 * PX), Hh = AH + 2 * PY;
     const gx = (x) => PX + (x - X0) * UX, gy = (y) => PY + (Y1 - y) * UY;
 
     const box = el('div', 'curve');
     const plot = el('div', 'curve-plot');
     const svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + Hh, width: W, height: Hh, class: 'curve-svg', role: 'img' });
     // grade: quadrado 0..1 com divisões de 0,25; fora dele, a área de overshoot
-    svg.append(sv('rect', { x: gx(0), y: gy(1), width: UX, height: UY, class: 'curve-box' }));
+    const boxRect = sv('rect', { x: gx(0), width: UX, class: 'curve-box' });
+    svg.append(boxRect);
+    const vlines = [], hlines = [];
     for (let i = 0; i <= 4; i++) {
-      svg.append(sv('line', { x1: gx(i / 4), y1: gy(0), x2: gx(i / 4), y2: gy(1), class: 'curve-grid' }));
-      svg.append(sv('line', { x1: gx(0), y1: gy(i / 4), x2: gx(1), y2: gy(i / 4), class: 'curve-grid' }));
+      const a = sv('line', { x1: gx(i / 4), x2: gx(i / 4), class: 'curve-grid' }), b = sv('line', { x1: gx(0), x2: gx(1), class: 'curve-grid' });
+      vlines.push(a); hlines.push(b);
+      svg.append(a, b);
     }
-    svg.append(sv('line', { x1: gx(0), y1: gy(0), x2: gx(1), y2: gy(1), class: 'curve-diag' }));
+    const diag = sv('line', { x1: gx(0), x2: gx(1), class: 'curve-diag' });
+    svg.append(diag);
     const hl1 = sv('line', { class: 'curve-arm' }), hl2 = sv('line', { class: 'curve-arm' });
-    const end0 = sv('circle', { cx: gx(0), cy: gy(0), r: 4, class: 'curve-end' }), end1 = sv('circle', { cx: gx(1), cy: gy(1), r: 4, class: 'curve-end' });
+    const end0 = sv('circle', { cx: gx(0), r: 4, class: 'curve-end' }), end1 = sv('circle', { cx: gx(1), r: 4, class: 'curve-end' });
     const path = sv('path', { class: 'curve-path' });
     const ballDot = sv('circle', { r: 5, class: 'curve-ball' });
     svg.append(hl1, hl2, path, end0, end1, ballDot);
@@ -1026,7 +1037,21 @@
     const rail = el('div', 'curve-rail');
     const railBall = el('i');
     rail.append(railBall);
-    rail.style.setProperty('--r0', (gy(0) - 5) + 'px');
+    // escala vertical: reposiciona o que depende de gy (caixa 0..1, grade, diagonal, pontas, trilho)
+    let frozen = false;
+    const rescale = () => {
+      const [lo, hi] = H.curveYRange(v);
+      UY = AH / (hi - lo); Y1 = hi;
+      boxRect.setAttribute('y', gy(1)); boxRect.setAttribute('height', UY);
+      for (let i = 0; i <= 4; i++) {
+        vlines[i].setAttribute('y1', gy(0)); vlines[i].setAttribute('y2', gy(1));
+        hlines[i].setAttribute('y1', gy(i / 4)); hlines[i].setAttribute('y2', gy(i / 4));
+      }
+      diag.setAttribute('y1', gy(0)); diag.setAttribute('y2', gy(1));
+      end0.setAttribute('cy', gy(0)); end1.setAttribute('cy', gy(1));
+      rail.style.setProperty('--r0', (gy(0) - 5) + 'px');
+    };
+    rescale();
     plot.append(svg, rail);
 
     const side = el('div', 'curve-side');
@@ -1068,6 +1093,7 @@
     });
 
     function draw() {
+      if (!frozen) rescale();
       const p1 = [gx(v[0]), gy(v[1])], p2 = [gx(v[2]), gy(v[3])];
       path.setAttribute('d', 'M' + gx(0) + ' ' + gy(0) + ' C' + p1[0] + ' ' + p1[1] + ' ' + p2[0] + ' ' + p2[1] + ' ' + gx(1) + ' ' + gy(1));
       hl1.setAttribute('x1', gx(0)); hl1.setAttribute('y1', gy(0)); hl1.setAttribute('x2', p1[0]); hl1.setAttribute('y2', p1[1]);
@@ -1113,7 +1139,7 @@
     const toUnits = (ev) => {
       const r = svg.getBoundingClientRect();
       const px = (ev.clientX - r.left) * (W / r.width), py = (ev.clientY - r.top) * (Hh / r.height);
-      return [X0 + (px - PX) / UX, Y1 - (py - PY) / UY];
+      return [X0 + (px - PX) / UX, Y1 - (py - PY) / UY];   // a escala fica congelada durante o arraste
     };
     const wire = (h, ix) => {
       // o arraste ouve a janela (não depende da captura do ponteiro, que alguns hospedeiros soltam)
@@ -1125,6 +1151,7 @@
       };
       const up = () => {
         h.classList.remove('drag');
+        if (frozen) { frozen = false; draw(); }   // ao soltar, recalcula a escala
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
         window.removeEventListener('pointercancel', up);
@@ -1134,6 +1161,7 @@
         stopAnim();
         try { h.setPointerCapture(ev.pointerId); } catch (e) { /* sem captura: os ouvintes da janela cobrem */ }
         h.classList.add('drag');
+        frozen = true;   // sem reescalar a cada movimento
         h.focus();
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', up);
