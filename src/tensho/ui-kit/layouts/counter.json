@@ -1,4 +1,6 @@
 {
-  "loop": true,
+  "loop": {
+    "only_new": true
+  },
   "auto": true
 }

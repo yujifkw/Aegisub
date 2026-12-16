@@ -27,6 +27,7 @@
 #include "../include/aegisub/context.h"
 #include "../include/aegisub/subtitles_provider.h"
 #include "../project.h"
+#include "../selection_controller.h"
 #include "../video_controller.h"
 #include "../video_frame.h"
 
@@ -70,6 +71,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <regex>
 #include <sstream>
 #include <stdexcept>
 
@@ -209,6 +211,48 @@ struct Pending {
 		return oc;
 	}
 };
+
+// ---- memória do kit (2.11): estado que o kit lembra entre aberturas (ex.: o interruptor ReverseK do Karaoke FX) ----
+// Arquivo ?user/tensho_ui_memory.json, só chaves e textos. No Aegisub portátil de teste fica na pasta do portátil.
+std::filesystem::path MemoPath() { return std::filesystem::path(config::path->Decode("?user/tensho_ui_memory.json").wstring()); }
+
+std::vector<std::pair<std::string, std::string>> MemoRead() {
+	std::vector<std::pair<std::string, std::string>> out;
+	try {
+		std::ifstream in(MemoPath(), std::ios::binary);
+		std::ostringstream ss;
+		ss << in.rdbuf();
+		json::Node n;
+		if (json::parse(ss.str(), n) && n.kind == json::Node::Object)
+			for (auto const& m : n.members) if (m.second.kind == json::Node::String) out.emplace_back(m.first, m.second.str);
+	}
+	catch (std::exception const&) { out.clear(); }
+	return out;
+}
+
+std::string MemoToJson(std::vector<std::pair<std::string, std::string>> const& v) {
+	std::string o = "{";
+	for (size_t i = 0; i < v.size(); ++i) {
+		if (i) o += ',';
+		o += json::quote(v[i].first) + ":" + json::quote(v[i].second);
+	}
+	return o + "}";
+}
+
+std::string MemoJson() { return MemoToJson(MemoRead()); }
+
+void MemoSet(std::string const& key, std::string const& value) {
+	if (key.empty() || key.size() > 120 || value.size() > 2000) return;
+	try {
+		auto v = MemoRead();
+		bool found = false;
+		for (auto &p : v) if (p.first == key) { p.second = value; found = true; }
+		if (!found && v.size() < 200) v.emplace_back(key, value);
+		std::ofstream out(MemoPath(), std::ios::binary | std::ios::trunc);
+		out << MemoToJson(v);
+	}
+	catch (std::exception const&) {}
+}
 
 COREWEBVIEW2_COLOR WebColor() {
 	wxColour w = theme::Ui().window;
@@ -415,7 +459,8 @@ private:
 			Finish();
 		}
 		else if (type == "pick_color") PickColor(n);
-		else if (type == "render" || type == "frame") {
+		else if (type == "memo_set") MemoSet(n.Str("key"), n.Str("value"));
+		else if (type == "render" || type == "frame" || type == "zoom") {
 			// pedidos da prévia: quem responde é a thread do script, parada dentro de Display
 			if (pending && !awaiting && !done) pending->Push(msg);
 		}
@@ -755,6 +800,20 @@ void JsonToLua(lua_State *L, json::Node const& n) {
 struct SandboxHolder {
 	std::unique_ptr<AssFile> file;
 };
+
+/// Assinatura de uma linha (tudo o que a distingue): a prévia "só o que é novo" compara as linhas depois da ferramenta com estas.
+std::string LineSig(AssDialogue const& e) {
+	std::string const& st = e.Style;
+	std::string const& ac = e.Actor;
+	std::string const& ef = e.Effect;
+	std::string const& tx = e.Text;
+	return std::to_string(static_cast<int>(e.Start)) + "|" + std::to_string(static_cast<int>(e.End)) + "|" + std::to_string(e.Layer) + "|" +
+	       std::to_string(e.Margin[0]) + "," + std::to_string(e.Margin[1]) + "," + std::to_string(e.Margin[2]) + "|" + (e.Comment ? "1" : "0") + "|" +
+	       st + "|" + ac + "|" + ef + "|" + tx;
+}
+
+/// Linhas originais da última caixa de areia criada (thread do script, a mesma que roda a prévia).
+std::vector<std::string> g_sandbox_sigs;
 const char *kHolderMeta = "tensho.ui.sandbox";
 
 int Sandbox(lua_State *L) {
@@ -778,6 +837,7 @@ int Sandbox(lua_State *L) {
 	picked.erase(std::unique(picked.begin(), picked.end()), picked.end());
 	if (static_cast<int>(picked.size()) > std::max(1, max)) picked.resize(std::max(1, max));
 	if (picked.empty()) Bad("tensho.ui.sandbox: nenhuma linha selecionada");
+	g_sandbox_sigs.clear();
 
 	auto file = std::make_unique<AssFile>();
 	file->Info = real->Info;
@@ -788,6 +848,7 @@ int Sandbox(lua_State *L) {
 	for (auto const& ev : real->Events) {
 		if (pi < picked.size() && picked[pi] == k) {
 			file->Events.push_back(*new AssDialogue(ev));
+			g_sandbox_sigs.push_back(LineSig(ev));
 			++pi;
 		}
 		++k;
@@ -975,17 +1036,71 @@ void AlphaFromBlackWhite(std::vector<unsigned char> const& blk, std::vector<unsi
 	}
 }
 
+/// 2.11: texto no canto do quadro (ex.: \pos(0,0) do Counter) sai cortado pelo próprio quadro. Para a prévia, o script de areia
+/// (descartável) ganha uma margem de `m` px em volta: o PlayRes cresce 2m e as posições (\pos, \move, \org e \clip retangular) andam m.
+std::string ShiftNumber(std::string const& s, double m) {
+	char b[48];
+	snprintf(b, sizeof(b), "%.3f", atof(s.c_str()) + m);
+	std::string o = b;
+	while (!o.empty() && o.back() == '0') o.pop_back();
+	if (!o.empty() && o.back() == '.') o.pop_back();
+	return o;
+}
+
+template<class F>
+std::string ReplaceEach(std::string const& s, std::regex const& re, F fn) {
+	std::string out;
+	auto last = s.cbegin();
+	for (std::sregex_iterator it(s.begin(), s.end(), re), end; it != end; ++it) {
+		out.append(last, (*it)[0].first);
+		out += fn(*it);
+		last = (*it)[0].second;
+	}
+	out.append(last, s.cend());
+	return out;
+}
+
+std::string ShiftTagArgs(std::string const& text, double m) {
+	static const std::regex re_pos(R"(\\(pos|org)\(\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*\))");
+	static const std::regex re_move(R"(\\move\(\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*((?:,[^)]*)?)\))");
+	static const std::regex re_clip(R"(\\(i?clip)\(\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*\))");
+	std::string t = ReplaceEach(text, re_pos, [&](std::smatch const& x) {
+		return "\\" + x[1].str() + "(" + ShiftNumber(x[2], m) + "," + ShiftNumber(x[3], m) + ")";
+	});
+	t = ReplaceEach(t, re_move, [&](std::smatch const& x) {
+		return "\\move(" + ShiftNumber(x[1], m) + "," + ShiftNumber(x[2], m) + "," + ShiftNumber(x[3], m) + "," + ShiftNumber(x[4], m) + x[5].str() + ")";
+	});
+	t = ReplaceEach(t, re_clip, [&](std::smatch const& x) {
+		return "\\" + x[1].str() + "(" + ShiftNumber(x[2], m) + "," + ShiftNumber(x[3], m) + "," + ShiftNumber(x[4], m) + "," + ShiftNumber(x[5], m) + ")";
+	});
+	return t;
+}
+
+void ExpandScript(AssFile *ass, int m, int px, int py) {
+	ass->SetScriptInfo("PlayResX", std::to_string(px + 2 * m));
+	ass->SetScriptInfo("PlayResY", std::to_string(py + 2 * m));
+	for (auto &e : ass->Events) {
+		std::string t = e.Text;
+		std::string shifted = ShiftTagArgs(t, m);
+		if (shifted != t) e.Text = shifted;
+	}
+}
+
 /// Desenha o arquivo de areia (já com o efeito) em quadros só com o texto, em PNG com alfa. `stop` interrompe entre os quadros.
 /// Passo 1: desenha em baixa resolução e acha a união das caixas dos pixels visíveis de todos os quadros. Passo 2: desenha na
 /// escala que faz essa caixa (mais a margem) caber na área da prévia e recorta todos os quadros por ela.
-RenderedFrames RenderSandbox(AssFile *ass, std::function<bool()> const& stop) {
+RenderedFrames RenderSandbox(AssFile *ass, std::function<bool()> const& stop, bool skip_comments = false) {
 	RenderedFrames out;
 	int t0 = INT_MAX, t1 = 0;
+	bool any = false;
 	for (auto const& e : ass->Events) {
+		any = true;
+		if (skip_comments && e.Comment) continue;
 		t0 = std::min(t0, static_cast<int>(e.Start));
 		t1 = std::max(t1, static_cast<int>(e.End));
 	}
-	if (t0 == INT_MAX) { out.error = "no-lines"; return out; }
+	if (!any) { out.error = "no-lines"; return out; }
+	if (t0 == INT_MAX) { out.empty = true; return out; }   // só linhas escondidas (comentários): nada para mostrar
 	int span = std::clamp(t1 - t0, 500, kPreviewMaxMs);
 	int n = std::clamp(static_cast<int>(std::lround(span / 1000.0 * kPreviewFps)), 2, kPreviewMaxFrames);
 
@@ -1013,17 +1128,33 @@ RenderedFrames RenderSandbox(AssFile *ass, std::function<bool()> const& stop) {
 	};
 
 	// passo 1: caixa de todos os quadros
-	const double f1 = 480.0 / px;
-	const int w1 = 480, h1 = std::max(16, static_cast<int>(std::lround(py * f1)));
+	double f1 = 480.0 / px;
+	int w1 = 480, h1 = std::max(16, static_cast<int>(std::lround(py * f1)));
 	previewbox::Box all;
 	std::vector<unsigned char> blk, wht, alpha;
-	for (int i = 0; i < n; ++i) {
-		if (stop()) { out.error = "aborted"; return out; }
-		draw_pair(w1, h1, time_of(i), blk, wht);
-		AlphaFromBlackWhite(blk, wht, static_cast<size_t>(w1) * h1, alpha);
-		all = previewbox::Union(all, previewbox::OfAlpha(alpha.data(), w1, h1, w1, 8));
-	}
+	auto scan = [&]() -> bool {
+		all = previewbox::Box();
+		for (int i = 0; i < n; ++i) {
+			if (stop()) { out.error = "aborted"; return false; }
+			draw_pair(w1, h1, time_of(i), blk, wht);
+			AlphaFromBlackWhite(blk, wht, static_cast<size_t>(w1) * h1, alpha);
+			all = previewbox::Union(all, previewbox::OfAlpha(alpha.data(), w1, h1, w1, 8));
+		}
+		return true;
+	};
+	if (!scan()) return out;
 	if (all.Empty()) { out.empty = true; return out; }
+	// 2.11: o texto encosta na borda do quadro (cortado): refaz com uma margem em volta (o PlayRes cresce, as posições andam)
+	if (all.x0 <= 0 || all.y0 <= 0 || all.x1 >= w1 - 1 || all.y1 >= h1 - 1) {
+		const int m = std::max(160, std::min(px, py) / 2);
+		ExpandScript(ass, m, px, py);
+		px += 2 * m; py += 2 * m;
+		prov->LoadSubtitles(ass);
+		f1 = 480.0 / px;
+		h1 = std::max(16, static_cast<int>(std::lround(py * f1)));
+		if (!scan()) return out;
+		if (all.Empty()) { out.empty = true; return out; }
+	}
 	previewbox::Box pr = previewbox::Pad(previewbox::Rescale(all, 1.0 / f1, px, py), kPreviewMargin, px, py);
 
 	// passo 2: escala para caber na área e recorte
@@ -1097,6 +1228,19 @@ std::string StylesJsonMembers() {
 	return o + "}";
 }
 
+/// 2.11: a seleção tem alguma linha com tag de karaokê? (a Onda do Rainbow não funciona com \\k: o kit mostra um aviso)
+std::string KaraokeJsonMember() {
+	bool has = false;
+	agi::Context *c = g_context.load();
+	if (c && c->selectionController) {
+		for (AssDialogue *d : c->selectionController->GetSelectedSet()) {
+			std::string const& t = d->Text;
+			if (HasKaraokeTag(t)) { has = true; break; }
+		}
+	}
+	return std::string("\"karaoke\":") + (has ? "true" : "false");
+}
+
 /// Atende um pedido da janela (thread do script). Nunca lança: erro vira resposta {ok:false}.
 void RunPreviewJob(lua_State *L, Model const& m, int preview_ref, std::shared_ptr<Pending> const& pend, std::string const& msg) {
 	json::Node n;
@@ -1125,6 +1269,49 @@ void RunPreviewJob(lua_State *L, Model const& m, int preview_ref, std::shared_pt
 			             ",\"px\":" + std::to_string(px) + ",\"py\":" + std::to_string(py) + ",\"img\":" + json::quote(enc) + "}");
 		}
 		catch (std::exception const& e) { fail("frame_result", e.what()); }
+		return;
+	}
+
+	if (type == "zoom") {
+		// lupa do Color Tracker: a região em volta do pixel (x, y em coordenadas do script) do quadro atual, em resolução cheia
+		try {
+			agi::Context *c = g_context.load();
+			if (!c || !c->ass || !c->project || !c->project->VideoProvider() || !c->videoController) { fail("zoom_result", "no-video"); return; }
+			int px = 0, py = 0;
+			c->ass->GetResolution(px, py);
+			if (px <= 0 || py <= 0) { px = 1920; py = 1080; }
+			int half = std::clamp(static_cast<int>(n.Num("r", 5)), 1, 15);
+			int fn = c->videoController->GetFrameN();
+			fn = std::clamp(fn, 0, std::max(0, c->project->VideoProvider()->GetFrameCount() - 1));
+			auto fr = c->project->VideoProvider()->GetFrame(fn, c->videoController->TimeAtFrame(fn) / 1000.0, true);
+			if (!fr || fr->width <= 0 || fr->height <= 0) { fail("zoom_result", "no-video"); return; }
+			wxImage img = GetImage(*fr);
+			if (!img.IsOk()) { fail("zoom_result", "no-video"); return; }
+			const int vw = img.GetWidth(), vh = img.GetHeight();
+			const int cx = std::clamp(static_cast<int>(std::lround(n.Num("x") * vw / px)), 0, vw - 1);
+			const int cy = std::clamp(static_cast<int>(std::lround(n.Num("y") * vh / py)), 0, vh - 1);
+			const unsigned char *rgb = img.GetData();
+			auto hex_at = [&](int x, int y) {
+				if (x < 0 || y < 0 || x >= vw || y >= vh) return std::string();
+				char b[8];
+				const unsigned char *p = rgb + (static_cast<size_t>(y) * vw + x) * 3;
+				snprintf(b, sizeof(b), "#%02X%02X%02X", p[0], p[1], p[2]);
+				return std::string(b);
+			};
+			std::string o = "{\"type\":\"zoom_result\",\"id\":" + std::to_string(id) + ",\"ok\":true,\"n\":" + std::to_string(2 * half + 1) +
+			                ",\"vx\":" + std::to_string(cx) + ",\"vy\":" + std::to_string(cy) + ",\"vw\":" + std::to_string(vw) + ",\"vh\":" + std::to_string(vh) +
+			                ",\"hex\":" + json::quote(hex_at(cx, cy)) + ",\"px\":[";
+			bool first_px = true;
+			for (int dy = -half; dy <= half; ++dy)
+				for (int dx = -half; dx <= half; ++dx) {
+					if (!first_px) o += ',';
+					first_px = false;
+					o += json::quote(hex_at(cx + dx, cy + dy));
+				}
+			o += "]}";
+			PostToWindow(std::move(o));
+		}
+		catch (std::exception const& e) { fail("zoom_result", e.what()); }
 		return;
 	}
 
@@ -1172,10 +1359,20 @@ void RunPreviewJob(lua_State *L, Model const& m, int preview_ref, std::shared_pt
 	Automation4::LuaAssFile *laf = Automation4::LuaAssFile::GetObjPointer(L, top + 1, false);
 	AssFile *ass = laf->GetAssFile();
 	laf->ProcessingComplete();   // aplica no arquivo de areia as alterações que a ferramenta fez
+	// 2.11 (layout `"loop": {"only_new": true}`): só o que a ferramenta criou ou alterou. As linhas originais, intactas, ficam
+	// escondidas (viram comentário na caixa de areia, que é descartável): o Counter mostra só o contador, sem a linha atrás.
+	const bool only_new = n.Flag("only_new");
+	if (only_new) {
+		std::vector<AssDialogue *> evs;
+		std::vector<std::string> after;
+		for (auto &e : ass->Events) { evs.push_back(&e); after.push_back(LineSig(e)); }
+		std::vector<bool> fresh = NewOrChanged(g_sandbox_sigs, after);
+		for (size_t i = 0; i < evs.size(); ++i) if (!fresh[i]) evs[i]->Comment = true;
+	}
 	auto t_lua = std::chrono::steady_clock::now();
 
 	RenderedFrames rf;
-	try { rf = RenderSandbox(ass, [&] { return stop() || std::chrono::steady_clock::now() > t_begin + std::chrono::milliseconds(kPreviewTotalMs); }); }
+	try { rf = RenderSandbox(ass, [&] { return stop() || std::chrono::steady_clock::now() > t_begin + std::chrono::milliseconds(kPreviewTotalMs); }, only_new); }
 	catch (std::exception const& e) { rf.error = e.what(); }
 	cleanup();   // o holder só é coletado depois que o arquivo de areia não é mais usado
 	if (!rf.error.empty()) {
@@ -1298,9 +1495,10 @@ int Display(lua_State *L) {
 		page.dialog_json = ToJson(m, title, layout, want_preview, [&] {
 			std::string x = StylesJsonMembers();
 			if (!back.empty()) x += (x.empty() ? "" : ",") + std::string("\"back\":") + json::quote(back);
+			x += (x.empty() ? "" : ",") + KaraokeJsonMember();
 			return x;
 		}());
-		page.init_json = "{\"theme\":" + ThemeJson() + ",\"lang\":" + json::quote(KitLang()) + ",\"dialog\":" + page.dialog_json + "}";
+		page.init_json = "{\"theme\":" + ThemeJson() + ",\"lang\":" + json::quote(KitLang()) + ",\"memo\":" + MemoJson() + ",\"dialog\":" + page.dialog_json + "}";
 		Diag("display: " + std::to_string(m.controls.size()) + " controles, " + std::to_string(m.buttons.size()) + " botoes");
 		return page;
 	};

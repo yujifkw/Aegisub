@@ -35,7 +35,8 @@
             "en": "Easing curve"
           }
         }
-      ]
+      ],
+      "col": 0
     },
     {
       "title": {
@@ -58,7 +59,8 @@
             "en": "Use cubic (stronger)"
           }
         }
-      ]
+      ],
+      "col": 1
     },
     {
       "title": {
@@ -78,7 +80,12 @@
           ],
           "unit": "ms"
         }
-      ]
+      ],
+      "col": 1
     }
+  ],
+  "columns": [
+    "auto",
+    "1fr"
   ]
 }

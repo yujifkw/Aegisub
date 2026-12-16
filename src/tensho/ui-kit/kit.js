@@ -265,7 +265,7 @@
     const topPreviews = H.previewList(layout).map(parsePreview);
     plan.topPreviews = topPreviews;
     for (const sec of layout.sections) {
-      plan.sections.push({ title: H.tr(sec.title, lang) || '', when: sec.when || null, tab: sec.tab || null, items: (sec.rows || []).map(item) });
+      plan.sections.push({ title: H.tr(sec.title, lang) || '', when: sec.when || null, tab: sec.tab || null, col: sec.col == null ? null : Number(sec.col), items: (sec.rows || []).map(item) });
     }
     for (const n of Object.keys(layout.hide || {})) { const c = byName.get(n); used.add(c); plan.hidden.push({ control: c, mode: layout.hide[n] }); }
     if (layout.remember) { plan.remember = byName.get(layout.remember); used.add(plan.remember); }
@@ -276,6 +276,7 @@
     }
     plan.modes = layout.modes || null;
     plan.loop = !!layout.loop;
+    plan.columns = layout.columns || null;
     for (const c of controls) {
       if (c.cls === 'label') continue;
       if (!used.has(c)) plan.extras.push({ kind: c.cls === 'checkbox' ? 'switch' : 'field', control: c, label: H.labelFor(c, controls), ui: '', range: null, unit: '', hint: '', reveals: [] });
@@ -550,8 +551,9 @@
   };
 
   /** Botões escondidos do rodapé: modos, abas e o Voltar que só leva ao menu (o Voltar de uma aba continua sendo a aba). */
-  H.hiddenButtons = function (buttons, back, tabs, modes, tabsDeclaredButUnknown, activeLocal) {
+  H.hiddenButtons = function (buttons, back, tabs, modes, tabsDeclaredButUnknown, activeLocal, extra) {
     const out = new Set();
+    (extra || []).forEach((i) => out.add(i));   // 2.11: botões que viraram interruptor (ReverseK)
     const tabBtns = new Set();
     if (tabs) {
       if (tabs.kind === 'switch') { tabs.hidden.forEach((i) => out.add(i)); tabs.tabs.forEach((t) => { if (t.button >= 0) tabBtns.add(t.button); }); }
@@ -593,6 +595,82 @@
     return [Math.max(0, Math.min(100, (x / px) * 100)), Math.max(0, Math.min(100, (y / py) * 100))];
   };
 
+  /* ---------- 2.11: colunas, interruptores que viram botão, aviso de karaokê, lupa ---------- */
+
+  /**
+   * Seções em blocos: as que têm `col` (0, 1, ...) e vêm em sequência formam um bloco de colunas lado a lado; as outras ficam
+   * na largura toda. [{ sec } | { cols: [[sec...], [sec...]] }]
+   */
+  H.groupColumns = function (sections) {
+    const out = [];
+    let cur = null;
+    for (const s of sections) {
+      if (s.col == null) { cur = null; out.push({ sec: s }); continue; }
+      if (!cur) { cur = { cols: [] }; out.push(cur); }
+      (cur.cols[s.col] = cur.cols[s.col] || []).push(s);
+    }
+    for (const b of out) if (b.cols) for (let i = 0; i < b.cols.length; i++) b.cols[i] = b.cols[i] || [];
+    return out;
+  };
+
+  /** `grid-template-columns` de um bloco de `n` colunas; `spec` = lista de trilhas CSS do layout ("auto", "1fr", "320px"...). */
+  H.columnTracks = function (spec, n) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const t = Array.isArray(spec) && spec[i] ? String(spec[i]) : '1fr';
+      out.push(/^\d*\.?\d*fr$/.test(t) ? 'minmax(0, ' + t + ')' : t);
+    }
+    return out;
+  };
+
+  /** Interruptores do layout que equivalem a um botão do Lua (ReverseK): só os cujo botão existe; o botão some do rodapé. */
+  H.resolveToggles = function (toggles, buttons, lang) {
+    if (!Array.isArray(toggles)) return [];
+    const out = [];
+    for (const t of toggles) {
+      const bi = buttons.findIndex((b) => H.matchButton(b, t.button));
+      if (bi < 0) continue;
+      out.push({ id: t.id, label: H.tr(t.label, lang) || '', hint: H.tr(t.hint, lang) || '', button: bi });
+    }
+    return out;
+  };
+
+  /** O botão que vale ao apertar `clicked`: se é o Aplicar e algum interruptor está ligado, o botão desse interruptor. */
+  H.toggleTarget = function (toggles, states, applyIndex, clicked) {
+    if (clicked !== applyIndex) return clicked;
+    for (let i = 0; i < toggles.length; i++) if (states[i]) return toggles[i].button;
+    return clicked;
+  };
+
+  H.memoKey = function (layoutId, toggleId) { return 'toggle:' + layoutId + ':' + toggleId; };
+
+  /** Estado inicial de um interruptor: só volta ligado se o "Lembrar último" abriu ligado e o kit guardou "ligado". */
+  H.toggleInitial = function (memo, key, rememberOn) { return !!rememberOn && !!memo && memo[key] === '1'; };
+
+  /** Valor a guardar ao aplicar: o estado, só com o "Lembrar último" ligado; senão desliga (a próxima abertura começa limpa). */
+  H.toggleStore = function (state, rememberOn) { return rememberOn && state ? '1' : '0'; };
+
+  /** Avisos do layout (`warn: [{ when, text, tab }]`) que valem para o diálogo: `when` é uma propriedade verdadeira do diálogo. */
+  H.warnList = function (layout, dialog, lang) {
+    const out = [];
+    for (const w of (layout && layout.warn) || []) {
+      if (w && dialog && dialog[w.when]) out.push({ text: H.tr(w.text, lang) || '', tab: w.tab || null });
+    }
+    return out;
+  };
+
+  /** `loop` do layout: true, ou { only_new: true } (a prévia mostra só o que a ferramenta criou ou alterou). */
+  H.loopOpts = function (layout) {
+    const l = layout && layout.loop;
+    return { on: !!l, onlyNew: !!(l && typeof l === 'object' && l.only_new) };
+  };
+
+  /** Lupa: o quadrado (em px do canvas) do pixel central numa grade de `n` x `n` células de `cell` px. */
+  H.zoomCenter = function (n, cell) {
+    const half = Math.floor(n / 2);
+    return { x: half * cell, y: half * cell, w: cell };
+  };
+
   if (typeof module !== 'undefined' && module.exports) module.exports = { H };
   if (typeof window === 'undefined' || !window.chrome || !window.chrome.webview) {
     if (typeof module !== 'undefined') return;
@@ -608,6 +686,9 @@
   let colorSeq = 0;
   const frameWaiting = new Map();
   let frameSeq = 0;
+  const zoomWaiting = new Map();
+  let zoomSeq = 0;
+  const memo = Object.assign({}, init.memo || {});   // 2.11: o que o kit lembra entre aberturas (arquivo ?user/tensho_ui_memory.json)
 
   function applyTheme(ui) {
     if (!ui) return;
@@ -625,6 +706,8 @@
     submit: (obj) => post({ type: 'submit', data: obj == null ? null : obj }),
     cancel: () => post({ type: 'cancel' }),
     resize: (w, h) => post({ type: 'size', w: Math.ceil(w), h: Math.ceil(h) }),
+    memoGet: (k) => memo[k],
+    memoSet: (k, v) => { memo[k] = String(v); post({ type: 'memo_set', key: k, value: String(v) }); },
     preview: (obj) => new Promise((resolve) => {
       const id = ++previewSeq;
       previewWaiting.set(id, resolve);
@@ -646,6 +729,9 @@
     } else if (m.type === 'frame_result') {
       const f = frameWaiting.get(m.id);
       if (f) { frameWaiting.delete(m.id); f(m); }
+    } else if (m.type === 'zoom_result') {
+      const f = zoomWaiting.get(m.id);
+      if (f) { zoomWaiting.delete(m.id); f(m); }
     } else if (m.type === 'dialog') {
       if (root.__tensho_load && m.dialog) root.__tensho_load(m.dialog);
     } else if (m.type === 'theme') {
@@ -682,6 +768,7 @@
   const ARROW_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6l6-6"/></svg>';
   const ARROW_RIGHT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6l-6 6"/></svg>';
   const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+  const ICON_WARN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>';
   const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>';
 
   const lang = init.lang === 'pt' ? 'pt' : 'en';
@@ -881,8 +968,10 @@
   }
 
   let sent = false;
+  let persistHook = null;   // 2.11: guarda o estado dos interruptores que o kit lembra (liga em render)
   function submit(index, keep) {
     if (sent) return;
+    if (!keep && persistHook) persistHook(index);
     sent = true;
     if (keep) document.documentElement.classList.add('busy');   // o Lua vai mandar o próximo diálogo para esta mesma janela
     post({ type: 'submit', button: index, values: collect(), keep: !!keep });
@@ -935,7 +1024,7 @@
     const toolbar = el('div', 'curve-bar');
     const pauseBtn = el('button', 'curve-pause', { type: 'button' });
     toolbar.append(field, pauseBtn);
-    side.append(chips, toolbar);
+    side.append(toolbar, chips);   // 2.11: gráfico à esquerda; à direita, os valores e depois as predefinições
     box.append(plot, side);
 
     // os 4 controles do diálogo: entradas escondidas com o `name` (para o Lua, para a fumaça e para quem quiser ligar nelas)
@@ -1180,10 +1269,74 @@
       wrap.hidden = false;
       place();
       remeasure();
+      if (wrap.afterFrame) wrap.afterFrame();
     });
     post({ type: 'frame', id });
     wrap.dataset.frame = '1';
     return wrap;
+  }
+
+  /* ---------- lupa do pixel (2.11) ---------- */
+  /** A região de 11 x 11 px do quadro original (resolução cheia) em volta do pixel escolhido, ampliada 8x com pixels nítidos
+   *  e o pixel central marcado, mais o hex da cor com uma amostra. Atualiza ao clicar na cena e ao mudar X/Y. */
+  function buildLupa(item) {
+    const N = 11, CELL = 8;
+    const node = el('div', 'lupa');
+    node.hidden = true;
+    const canvas = el('canvas', 'lupa-canvas', { width: String(N * CELL), height: String(N * CELL), 'aria-label': lang === 'pt' ? 'Lupa do pixel' : 'Pixel magnifier' });
+    const info = el('div', 'lupa-info');
+    const chip = el('i', 'lupa-chip');
+    const hex = el('span', 'lupa-hex');
+    const pos = el('span', 'lupa-pos');
+    const line = el('div', 'lupa-line');
+    line.append(chip, hex);
+    info.append(line, pos);
+    node.append(canvas, info);
+    const ctx = canvas.getContext('2d');
+    let last = '', timer = 0;
+    const c = H.zoomCenter(N, CELL);
+    const paint = (m) => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      (m.px || []).forEach((h, i) => {
+        const x = (i % m.n) * CELL, y = Math.floor(i / m.n) * CELL;
+        if (!h) { ctx.fillStyle = ((i % m.n + Math.floor(i / m.n)) % 2) ? '#2b2b30' : '#1c1c1f'; }   // fora do quadro: xadrez escuro
+        else ctx.fillStyle = h;
+        ctx.fillRect(x, y, CELL, CELL);
+      });
+      // pixel central: contorno preto por fora e branco por dentro (aparece sobre qualquer cor)
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#000'; ctx.strokeRect(c.x - 0.5, c.y - 0.5, c.w + 1, c.w + 1);
+      ctx.strokeStyle = '#fff'; ctx.strokeRect(c.x + 0.5, c.y + 0.5, c.w - 1, c.w - 1);
+      hex.textContent = m.hex || '';
+      chip.style.background = m.hex || 'transparent';
+      pos.textContent = m.vx + ', ' + m.vy;
+      pos.title = (lang === 'pt' ? 'Pixel do vídeo (' : 'Video pixel (') + m.vw + '\u00d7' + m.vh + ')';
+      node.dataset.hex = m.hex || '';
+      node.dataset.cells = (m.px || []).join(',');   // para os testes de fumaça
+      node.dataset.vx = String(m.vx); node.dataset.vy = String(m.vy);
+      node.hidden = false;
+    };
+    node.refresh = (force) => {
+      const gx = getters.get(item.cx), gy = getters.get(item.cy);
+      if (!gx || !gy || node.dataset.noVideo) return;
+      const x = Number(gx()), y = Number(gy());
+      const key = x + ',' + y;
+      if (!force && key === last) return;
+      last = key;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = 0;
+        const id = ++zoomSeq;
+        zoomWaiting.set(id, (m) => {
+          if (id !== zoomSeq) return;   // pedido já trocado por outro
+          if (!m.ok) { node.dataset.noVideo = '1'; node.hidden = true; return; }
+          paint(m);
+          remeasure();
+        });
+        post({ type: 'zoom', id, x, y, r: (N - 1) / 2 });
+      }, force ? 0 : 90);
+    };
+    return node;
   }
 
   /* ---------- prévia em loop (2.9) ---------- */
@@ -1236,7 +1389,7 @@
       seq += 1;
       busy.classList.add('on');
       node.dataset.state = 'busy';
-      post({ type: 'render', id: seq, button: L.bound.button(), values: L.bound.collect() });
+      post({ type: 'render', id: seq, button: L.bound.button(), values: L.bound.collect(), only_new: !!L.bound.onlyNew });
     };
     /** Agenda um pedido novo depois de `delay` ms sem mudanças. */
     L.schedule = (delay) => {
@@ -1311,6 +1464,7 @@
         cols.push(String(v).slice(0, 7));
       }
       if (pv.styleKey && !dialog.styles) wrap.hidden = true;
+      if (wrap.captionEl) wrap.captionEl.hidden = wrap.hidden;   // a legenda some junto com a faixa (a grade da prévia é de 2 colunas)
       bar.style.background = H.gradientCss(cols, { cycle: pv.cycle, span: pv.span });
       wrap.dataset.colors = cols.join(',');
     };
@@ -1420,7 +1574,10 @@
         const fb = buildFrame(it);
         const fields = el('div', 'framefields');
         for (const f of it.fields) fields.append(row(f));
-        previews.push(fb);
+        const lupa = buildLupa(it);
+        fb.afterFrame = () => lupa.refresh(true);
+        fields.append(lupa);
+        previews.push(fb, lupa);
         r.append(fb, fields);
         return r;
       }
@@ -1467,8 +1624,10 @@
     if (plan.topPreviews.length) {
       const pbox = el('div', 'gprevs');
       for (const pv of plan.topPreviews) {
-        if (pv.caption) { const t = el('div', 'gprev-cap'); t.textContent = pv.caption; pbox.append(t); }
-        pbox.append(makePreview(pv));
+        const gp = makePreview(pv);
+        if (pv.caption) { const t = el('div', 'gprev-cap'); t.textContent = pv.caption; pbox.append(t); gp.captionEl = t; }
+        else gp.classList.add('gprev-bare');
+        pbox.append(gp);
       }
       form.append(pbox);
     }
@@ -1476,13 +1635,26 @@
     if (plan.extras.length || plan.notes.length) sections.push({ title: plan.sections.length ? (lang === 'pt' ? 'Outros' : 'Other') : '', when: null, tab: null, items: plan.extras, notes: plan.notes });
     let activeTab = tabs && tabs.kind === 'local' ? tabs.active : -1;
     const tabIds = tabs && tabs.kind === 'local' ? tabs.tabs.map((t) => t.id) : [];
+    const boxOf = new Map();
     for (const sec of sections) {
       const box = el('section', 'sec');
       if (sec.title) { const t = el('h2', 'sec-title'); t.textContent = sec.title; box.append(t); }
       for (const it of sec.items) box.append(row(it));
       for (const n of sec.notes || []) { const d = el('div', 'note'); d.textContent = n; box.append(d); }
       conditional.push({ box, when: sec.when, tab: sec.tab });
-      form.append(box);
+      boxOf.set(sec, box);
+    }
+    // 2.11: seções com `col` ficam em colunas lado a lado (a janela fica mais larga e mais baixa)
+    for (const blk of H.groupColumns(sections)) {
+      if (blk.sec) { form.append(boxOf.get(blk.sec)); continue; }
+      const wrap = el('div', 'cols');
+      wrap.style.gridTemplateColumns = H.columnTracks(plan.columns, blk.cols.length).join(' ');
+      for (const list of blk.cols) {
+        const col = el('div', 'col');
+        for (const s of list) col.append(boxOf.get(s));
+        wrap.append(col);
+      }
+      form.append(wrap);
     }
     for (const h of plan.hidden) {
       createNode(h.control, 2, dialog.controls, {});
@@ -1582,7 +1754,45 @@
     const btns = [];
     let activeLocal = tabs && tabs.kind === 'local' ? tabs.active : -1;
     const modeButton = () => modes.options[getMode ? getMode() : 0].button;
-    const hiddenNow = () => H.hiddenButtons(dialog.buttons, dialog.back, tabs, modes, tabsUnknown, activeLocal);
+
+    // 2.11: botões do Lua que viram interruptor no formulário (ReverseK do Karaoke FX). Aplicar com o interruptor ligado
+    // devolve ao Lua o botão do interruptor, como se ele tivesse sido clicado; desligado, devolve Aplicar.
+    const toggles = H.resolveToggles(layout && layout.toggles, dialog.buttons, lang);
+    const remCtl = H.findRemember(dialog.controls);
+    const layoutId = (picked && picked.id) || dialog.layout || '';
+    const togState = toggles.map((t) => H.toggleInitial(memo, H.memoKey(layoutId, t.id), !!(remCtl && remCtl.value === true)));
+    const applyIdx = () => (tabs && tabs.kind === 'local' && tabs.tabs[activeLocal].apply >= 0 ? tabs.tabs[activeLocal].apply : roles.enter);
+    const target = (i) => (toggles.length ? H.toggleTarget(toggles, togState, roles.enter, i) : i);
+    persistHook = toggles.length ? (index) => {
+      if (index !== roles.enter && !toggles.some((t) => t.button === index)) return;
+      const g = remCtl && getters.get(remCtl);
+      const remOn = !!(g && g());
+      toggles.forEach((t, i) => root.tensho.memoSet(H.memoKey(layoutId, t.id), H.toggleStore(togState[i], remOn)));
+    } : null;
+    if (toggles.length) {
+      const tb = el('div', 'togglebar');
+      toggles.forEach((t, i) => {
+        const n = el('label', 'sw');
+        const input = el('input', null, { type: 'checkbox' });
+        input.checked = togState[i];
+        input.addEventListener('change', () => { togState[i] = input.checked; });
+        const track = el('span', 'track');
+        const txt = el('span', 'txt'); txt.textContent = t.label;
+        n.append(input, track, txt);
+        n.dataset.name = 'kit_toggle_' + t.id;
+        if (t.hint) n.title = t.hint;
+        tb.append(n);
+        focusables.push(input);
+      });
+      // controles do Lua que o layout pede para ficarem na mesma linha dos interruptores (KaraFX: "Preservar gradiente")
+      for (const nm of (layout && layout.toggles_with) || []) {
+        const c = dialog.controls.find((x) => x.name === nm);
+        const nd = c && nodes.get(c);
+        if (nd) { nd.style.gridColumn = ''; nd.style.gridRow = ''; tb.append(nd); }
+      }
+      form.prepend(tb);   // topo do formulário, logo abaixo da prévia e acima das outras opções
+    }
+    const hiddenNow = () => H.hiddenButtons(dialog.buttons, dialog.back, tabs, modes, tabsUnknown, activeLocal, toggles.map((t) => t.button));
     const primaryNow = () => {
       if (tabs && tabs.kind === 'local' && tabs.tabs[activeLocal].apply >= 0) return tabs.tabs[activeLocal].apply;
       return roles.primary;
@@ -1596,7 +1806,7 @@
       btn.textContent = H.stripMnemonic(b.caption || b.label);
       btn.dataset.index = String(i);
       btn.dataset.id = b.id;
-      btn.addEventListener('click', () => submit(modes && i === modes.apply ? modeButton() : i));
+      btn.addEventListener('click', () => submit(target(modes && i === modes.apply ? modeButton() : i)));
       btns[i] = btn;
       footer.append(btn);
     });
@@ -1607,7 +1817,7 @@
     paintButtons();
     cur = {
       roles,
-      enterIndex: () => (modes ? modeButton() : tabs && tabs.kind === 'local' && tabs.tabs[activeLocal].apply >= 0 ? tabs.tabs[activeLocal].apply : roles.enter),
+      enterIndex: () => target(modes ? modeButton() : applyIdx()),
     };
     bindKeys();
 
@@ -1629,6 +1839,8 @@
           bar.setActive(i);
           if (setTab) setTab(i);
           paintButtons();
+          paintBanners();
+          if (loopObj) loopObj.schedule(60);   // 2.11: a prévia é refeita já no modo da aba nova (o botão de aplicar é o da aba)
           remeasure();
         }
       };
@@ -1641,15 +1853,31 @@
     const wantLoop = !!(dialog.preview && layout && layout.loop);
     if (wantLoop) {
       if (!loopObj) { loopObj = createLoop(); root.__tensho_loop = loopObj; }
-      loopObj.bound = { collect, button: () => { const e = cur.enterIndex(); return e >= 0 ? e : roles.primary; } };
+      loopObj.bound = { collect, onlyNew: H.loopOpts(layout).onlyNew, button: () => { const e = cur.enterIndex(); return e >= 0 ? e : roles.primary; } };
       const again = () => loopObj.schedule();
       form.addEventListener('input', again);
       form.addEventListener('change', again);
     }
     else if (loopObj) { loopObj.close(); loopObj = null; root.__tensho_loop = null; }
 
+    // 2.11: avisos do layout no topo da janela (ex.: a Onda do Rainbow não funciona em linhas com \k)
+    const banners = H.warnList(layout, dialog, lang).map((w) => {
+      const b = el('div', 'banner', { role: 'status' });
+      const ic = el('span', 'banner-icon', { 'aria-hidden': 'true' });
+      ic.innerHTML = ICON_WARN;
+      const t = el('span', 'banner-text'); t.textContent = w.text;
+      b.append(ic, t);
+      b.dataset.kind = 'warn';
+      return { node: b, tab: w.tab };
+    });
+    function paintBanners() {
+      for (const b of banners) b.node.hidden = !!(b.tab && tabs && tabs.kind === 'local' && tabs.tabs[activeLocal].id !== b.tab);
+    }
+    paintBanners();
+
     const app = document.getElementById('app');
     app.replaceChildren();
+    for (const b of banners) app.append(b.node);
     if (bar) app.append(bar);
     if (wantLoop) app.append(loopObj.node);
     app.append(form);

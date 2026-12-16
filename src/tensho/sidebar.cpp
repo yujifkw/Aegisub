@@ -39,6 +39,9 @@
 #include <wx/tooltip.h>
 #include <wx/utils.h>
 #include <wx/weakref.h>
+#ifdef __WXMSW__
+#include <wx/msw/wrapwin.h>
+#endif
 
 #include <algorithm>
 #include <filesystem>
@@ -477,8 +480,19 @@ private:
 };
 
 // ---- subtítulo de grupo ("TENSHOSCRIPTS", "LICENÇA"): pequeno, em caixa alta, `text2` ----
+// 2.11: wxString::Upper usa o locale "C" e deixa o "ç" minúsculo ("LICENçA"): no Windows, a caixa alta vem do sistema.
+wxString UpperText(wxString const& text) {
+#ifdef __WXMSW__
+	std::wstring w = text.ToStdWstring();
+	if (!w.empty()) CharUpperBuffW(&w[0], static_cast<DWORD>(w.size()));
+	return wxString(w);
+#else
+	return text.Upper();
+#endif
+}
+
 wxStaticText *MakeGroupTitle(wxWindow *parent, wxString const& text) {
-	auto *t = new wxStaticText(parent, wxID_ANY, text.Upper());
+	auto *t = new wxStaticText(parent, wxID_ANY, UpperText(text));
 	wxFont f = t->GetFont();
 	f.SetPointSize(std::max(7, f.GetPointSize() - 1));
 	f.SetWeight(wxFONTWEIGHT_SEMIBOLD);

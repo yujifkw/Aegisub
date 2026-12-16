@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <climits>
+#include <cctype>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -217,6 +218,43 @@ inline Result ReadResult(Model const& m, json::Node const& msg) {
 		}
 	}
 	return r;
+}
+
+/// 2.11: o texto de uma linha tem tag de karaokê (\k, \kf, \ko ou \K, seguida de número) em algum bloco {...}?
+/// Texto fora de chaves não conta (não é tag).
+inline bool HasKaraokeTag(std::string const& text) {
+	size_t i = 0;
+	while (i < text.size()) {
+		if (text[i] != '{') { ++i; continue; }
+		size_t end = text.find('}', i + 1);
+		if (end == std::string::npos) end = text.size();
+		for (size_t k = i + 1; k + 1 < end; ++k) {
+			if (text[k] != '\\') continue;
+			size_t j = k + 1;
+			char c = text[j];
+			if (c != 'k' && c != 'K') continue;
+			++j;
+			if (c == 'k' && j < end && (text[j] == 'f' || text[j] == 'o')) ++j;
+			while (j < end && text[j] == ' ') ++j;
+			if (j < end && (std::isdigit(static_cast<unsigned char>(text[j])) || text[j] == '-' || text[j] == '.')) return true;
+		}
+		i = end + 1;
+	}
+	return false;
+}
+
+/// 2.11: quais das linhas `after` são novas ou foram alteradas em relação às `before` (assinaturas das linhas, na ordem)?
+/// Cada linha de `before` casa com no máximo uma de `after` (uma cópia idêntica a mais conta como nova). Usado pela prévia
+/// "só o que é novo" (Counter): a linha original, intacta, não aparece atrás do resultado.
+inline std::vector<bool> NewOrChanged(std::vector<std::string> const& before, std::vector<std::string> const& after) {
+	std::vector<bool> used(before.size(), false);
+	std::vector<bool> out(after.size(), true);
+	for (size_t i = 0; i < after.size(); ++i) {
+		for (size_t j = 0; j < before.size(); ++j) {
+			if (!used[j] && before[j] == after[i]) { used[j] = true; out[i] = false; break; }
+		}
+	}
+	return out;
 }
 
 /// Resultado de fechar a janela sem botão (X ou falha): `false` e os valores iniciais.

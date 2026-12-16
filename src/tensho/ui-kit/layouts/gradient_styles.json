@@ -80,8 +80,8 @@
     {
       "type": "gradient",
       "label": {
-        "pt": "Prévia (cor primária dos estilos)",
-        "en": "Preview (primary colour of the styles)"
+        "pt": "Primária (\\c) dos estilos",
+        "en": "Primary (\\c) of the styles"
       },
       "styles": [
         "s1",
@@ -92,6 +92,40 @@
         "s3": "use_s3"
       },
       "key": "c1",
+      "when": "t_colors"
+    },
+    {
+      "type": "gradient",
+      "label": {
+        "pt": "Borda (\\3c) dos estilos",
+        "en": "Border (\\3c) of the styles"
+      },
+      "styles": [
+        "s1",
+        "s3",
+        "s2"
+      ],
+      "enabled": {
+        "s3": "use_s3"
+      },
+      "key": "c3",
+      "when": "t_colors"
+    },
+    {
+      "type": "gradient",
+      "label": {
+        "pt": "Sombra (\\4c) dos estilos",
+        "en": "Shadow (\\4c) of the styles"
+      },
+      "styles": [
+        "s1",
+        "s3",
+        "s2"
+      ],
+      "enabled": {
+        "s3": "use_s3"
+      },
+      "key": "c4",
       "when": "t_colors"
     }
   ],

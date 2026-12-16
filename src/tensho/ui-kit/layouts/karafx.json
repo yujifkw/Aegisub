@@ -1,4 +1,18 @@
 {
   "loop": true,
-  "auto": true
+  "auto": true,
+  "toggles": [
+    {
+      "id": "rev",
+      "label": "ReverseK",
+      "button": "ReverseK",
+      "hint": {
+        "pt": "Aplica o efeito em modo reverso (ReverseK), como o botão que ficava ao lado de Aplicar.",
+        "en": "Applies the effect in reverse mode (ReverseK), like the button that used to sit next to Apply."
+      }
+    }
+  ],
+  "toggles_with": [
+    "over_grad"
+  ]
 }

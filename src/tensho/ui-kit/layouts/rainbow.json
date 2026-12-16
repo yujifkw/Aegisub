@@ -213,5 +213,14 @@
       ]
     }
   ],
-  "loop": true
+  "loop": true,
+  "warn": [
+    {
+      "when": "karaoke",
+      "text": {
+        "pt": "Esta linha tem karaokê (\\k). Remova as tags \\k para a Onda e o Abstrato funcionarem.",
+        "en": "This line has karaoke (\\k). Remove the \\k tags for Wave and Abstract to work."
+      }
+    }
+  ]
 }

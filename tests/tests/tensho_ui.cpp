@@ -326,3 +326,34 @@ TEST(tensho_ui, preview_box_union_margin_scale_and_empty) {
 	Fit s = FitInto(40, 20, 560, 220, 2.0);   // texto pequeno: ampliação limitada
 	EXPECT_DOUBLE_EQ(s.scale, 2.0); EXPECT_EQ(s.w, 80);
 }
+
+// Etapa 2.11: detecção de \k na Onda do Rainbow e prévia "só o que é novo".
+TEST(tensho_ui, karaoke_tag_detection) {
+	EXPECT_TRUE(HasKaraokeTag("{\\k30}Ta{\\k20}ka"));
+	EXPECT_TRUE(HasKaraokeTag("{\\kf45}Ta"));
+	EXPECT_TRUE(HasKaraokeTag("{\\ko12}Ta"));
+	EXPECT_TRUE(HasKaraokeTag("{\\K50}Ta"));
+	EXPECT_TRUE(HasKaraokeTag("{\\an8\\pos(10,10)\\k5}Ta"));          // junto de outras tags
+	EXPECT_TRUE(HasKaraokeTag("Oi {\\b1}negrito{\\b0} {\\k10}fim"));   // não no primeiro bloco
+	EXPECT_FALSE(HasKaraokeTag("Sem karaoke"));
+	EXPECT_FALSE(HasKaraokeTag("{\\an8\\pos(10,10)\\fad(100,100)}Ta"));
+	EXPECT_FALSE(HasKaraokeTag("\\k30 fora de chaves"));                 // sem bloco não é tag
+	EXPECT_FALSE(HasKaraokeTag("{\\kerning}Ta"));                        // \k sem número
+	EXPECT_FALSE(HasKaraokeTag("{\\fn\\k}Ta"));
+	EXPECT_FALSE(HasKaraokeTag("{comentario sobre k30}Ta"));
+	EXPECT_FALSE(HasKaraokeTag("{\\k"));                                 // bloco aberto, sem número
+	EXPECT_FALSE(HasKaraokeTag(""));
+}
+
+TEST(tensho_ui, only_new_or_changed_lines) {
+	std::vector<std::string> before = {"A", "B"};
+	auto r = NewOrChanged(before, {"A", "B", "C", "C2"});
+	ASSERT_EQ(r.size(), 4u);
+	EXPECT_FALSE(r[0]); EXPECT_FALSE(r[1]); EXPECT_TRUE(r[2]); EXPECT_TRUE(r[3]);
+	auto ch = NewOrChanged(before, {"A", "B-alterada"});   // linha alterada conta como nova
+	EXPECT_FALSE(ch[0]); EXPECT_TRUE(ch[1]);
+	auto dup = NewOrChanged({"A"}, {"A", "A"});             // uma cópia idêntica a mais é nova
+	EXPECT_FALSE(dup[0]); EXPECT_TRUE(dup[1]);
+	EXPECT_TRUE(NewOrChanged({}, {"X"})[0]);
+	EXPECT_TRUE(NewOrChanged(before, {}).empty());
+}
