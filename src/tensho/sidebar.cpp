@@ -510,8 +510,11 @@ public:
 		Bind(wxEVT_PAINT, &NavRow::OnPaint, this);
 		Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) { });
 		Bind(wxEVT_ENTER_WINDOW, [this](wxMouseEvent &) { hover = true; Refresh(); });
-		Bind(wxEVT_LEAVE_WINDOW, [this](wxMouseEvent &) { hover = false; Refresh(); });
-		Bind(wxEVT_LEFT_UP, [this](wxMouseEvent &) { Click(); });
+		Bind(wxEVT_LEAVE_WINDOW, [this](wxMouseEvent &) { hover = false; pressed = false; Refresh(); });
+		// só conta o clique que começou aqui: abrir a seção de configurações (no LEFT_DOWN do cabeçalho)
+		// põe esta linha sob o cursor, e o LEFT_UP seguinte não pode abrir as Preferências sozinho
+		Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &) { pressed = true; });
+		Bind(wxEVT_LEFT_UP, [this](wxMouseEvent &) { if (pressed) { pressed = false; Click(); } });
 		Bind(wxEVT_SET_FOCUS, [this](wxFocusEvent &e) { Refresh(); e.Skip(); });
 		Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent &e) { Refresh(); e.Skip(); });
 		Bind(wxEVT_KEY_DOWN, [this](wxKeyEvent &e) { if (e.GetKeyCode() == WXK_SPACE || e.GetKeyCode() == WXK_RETURN) Click(); else e.Skip(); });
@@ -560,6 +563,7 @@ private:
 
 	std::string icon;
 	bool hover = false;
+	bool pressed = false;
 };
 
 // ---- corpo rolável das Configurações: com pouca altura, rola por dentro e a lista de ferramentas não some ----
