@@ -129,9 +129,9 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 
 #ifdef _WIN32
 	if (tensho::Modern()) {
-		auto *ghost = new tensho::skin::GhostButton(this, _("Edit")); // Tensho: botão fantasma, com lápis (2.7)
+		auto *ghost = new tensho::skin::GhostButton(this, wxString()); // Tensho: botão fantasma só com o lápis (2.10)
 		ghost->SetLeadingIcon("pencil");
-		ghost->SetToolTip(_("Edit the style of this line"));
+		ghost->SetToolTip(_("Edit style"));
 		style_edit_button = ghost;
 	}
 	else
@@ -150,12 +150,12 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 	actor_box = new Placeholder<wxComboBox>(this, _("Actor"), wxSize(110, -1), wxCB_DROPDOWN | wxTE_PROCESS_ENTER, _("Actor name for this speech. This is only for reference, and is mainly useless."));
 	Bind(wxEVT_TEXT, &SubsEditBox::OnActorChange, this, actor_box->GetId());
 	Bind(wxEVT_COMBOBOX, &SubsEditBox::OnActorChange, this, actor_box->GetId());
-	top_sizer->Add(Flat(actor_box, false, "user", _("Actor")), wxSizerFlags(2).Center().Border(wxRIGHT));
+	top_sizer->Add(Flat(actor_box, false, "user", _("Actor"), 0, wxString(), true, [this] { return actor_box->IsPlaceholder(); }), wxSizerFlags(2).Center().Border(wxRIGHT));
 
 	effect_box = new Placeholder<wxComboBox>(this, _("Effect"), wxSize(80,-1), wxCB_DROPDOWN | wxTE_PROCESS_ENTER, _("Effect for this line. This can be used to store extra information for karaoke scripts, or for the effects supported by the renderer."));
 	Bind(wxEVT_TEXT, &SubsEditBox::OnEffectChange, this, effect_box->GetId());
 	Bind(wxEVT_COMBOBOX, &SubsEditBox::OnEffectChange, this, effect_box->GetId());
-	top_sizer->Add(Flat(effect_box, false, "sparkles", _("Effect")), 3, wxALIGN_CENTER, 0);
+	top_sizer->Add(Flat(effect_box, false, "sparkles", _("Effect"), 0, wxString(), true, [this] { return effect_box->IsPlaceholder(); }), 3, wxALIGN_CENTER, 0);
 
 	char_count = new wxTextCtrl(this, -1, "0", wxDefaultPosition, wxDefaultSize, wxTE_READONLY | wxTE_CENTER);
 	char_count->SetInitialSize(char_count->GetSizeFromText(wxS("000")));
@@ -359,7 +359,7 @@ wxControl *SubsEditBox::MakeBottomButton(const char *cmd_name) {
 	return btn;
 }
 
-wxWindow *SubsEditBox::Flat(wxWindow *ctrl, [[maybe_unused]] bool monospace, [[maybe_unused]] const char *icon, [[maybe_unused]] wxString const& tip, [[maybe_unused]] int min_width, [[maybe_unused]] wxString const& sample) {
+wxWindow *SubsEditBox::Flat(wxWindow *ctrl, [[maybe_unused]] bool monospace, [[maybe_unused]] const char *icon, [[maybe_unused]] wxString const& tip, [[maybe_unused]] int min_width, [[maybe_unused]] wxString const& sample, [[maybe_unused]] bool dropdown, [[maybe_unused]] std::function<bool()> dimmed) {
 #ifdef _WIN32
 	if (tensho::Modern()) {
 		tensho::skin::FieldOptions options;
@@ -367,6 +367,8 @@ wxWindow *SubsEditBox::Flat(wxWindow *ctrl, [[maybe_unused]] bool monospace, [[m
 		options.tooltip = tip;
 		options.min_width = min_width;
 		options.sample = sample;
+		options.arrow = dropdown;   // 2.10: dropdown com o mesmo visual dos campos de tempo
+		options.dimmed = std::move(dimmed);
 		return tensho::skin::Field(ctrl, FromDIP(28), monospace, options);
 	}
 #endif
@@ -397,7 +399,7 @@ wxComboBox *SubsEditBox::MakeComboBox(wxString const& initial_text, int style, v
 	ctrl->SetToolTip(tooltip);
 	// Tensho (2.7): o estilo ganha ícone e largura mínima para uns 14 caracteres (a seta e o ícone ficam de fora)
 	int min_width = ToDIP(GetTextExtent(wxS("0123456789ABCD")).GetWidth()) + 8 + 16 + 2 + 4 + 26;
-	top_sizer->Add(Flat(ctrl, false, "letter-case", tooltip, min_width), wxSizerFlags(2).Center().Border(wxRIGHT));
+	top_sizer->Add(Flat(ctrl, false, "letter-case", tooltip, min_width, wxString(), true), wxSizerFlags(2).Center().Border(wxRIGHT));
 	Bind(wxEVT_COMBOBOX, handler, this, ctrl->GetId());
 	return ctrl;
 }

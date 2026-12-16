@@ -227,15 +227,19 @@ void FrameMain::InitContents() {
 #endif
 	MainSizer = new wxBoxSizer(wxVERTICAL);
 	if (!outer) MainSizer->Add(new wxStaticLine(Panel),0,wxEXPAND,0);
-	MainSizer->Add(TopSizer,0,wxEXPAND | wxLEFT | wxRIGHT | wxTOP,outer);
-	MainSizer->Add(tensho::Wrap(context->subsGrid),1,wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM,outer);
 #ifdef _WIN32
+	// Tensho Edition: as margens esquerda/direita da coluna principal ficam no RootSizer (2.10), para o painel lateral
+	// poder ter a mesma margem externa dos cartões sem somar a da coluna
+	MainSizer->Add(TopSizer,0,wxEXPAND | wxTOP,outer);
+	MainSizer->Add(tensho::Wrap(context->subsGrid),1,wxEXPAND | wxBOTTOM,outer);
 	// Tensho Edition: painel lateral à direita, em toda a altura (tensho/sidebar.h)
 	auto RootSizer = new wxBoxSizer(wxHORIZONTAL);
-	RootSizer->Add(MainSizer, 1, wxEXPAND);
+	RootSizer->Add(MainSizer, 1, wxEXPAND | wxLEFT, outer);
 	tensho::sidebar::Create(context.get(), Panel, RootSizer);
 	Panel->SetSizer(RootSizer);
 #else
+	MainSizer->Add(TopSizer,0,wxEXPAND | wxLEFT | wxRIGHT | wxTOP,outer);
+	MainSizer->Add(tensho::Wrap(context->subsGrid),1,wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM,outer);
 	Panel->SetSizer(MainSizer);
 #endif
 

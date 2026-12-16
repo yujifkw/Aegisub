@@ -10,6 +10,7 @@
 #include "lua_ui_core.h"
 
 #include "json_tree.h"
+#include "preview_box.h"
 #include "preview_panel.h"
 #include "sidebar_core.h"
 #include "theme.h"
@@ -899,6 +900,8 @@ SubtitlesProvider *PreviewProvider() {
 }
 
 constexpr int kPreviewWidth = 560;
+constexpr int kPreviewMaxH = 220;       ///< altura máxima da área da prévia do texto
+constexpr int kPreviewMargin = 24;      ///< margem em volta do texto, em pixels do PlayRes
 constexpr int kPreviewMaxFrames = 60;
 constexpr int kPreviewFps = 15;
 constexpr int kPreviewMaxMs = 8000;
@@ -949,10 +952,32 @@ std::vector<unsigned char> VideoBackground(int w, int h, int ms) {
 struct RenderedFrames {
 	std::vector<std::string> frames;
 	int w = 0, h = 0, start_ms = 0, dur_ms = 0;
+	bool empty = false;   ///< nenhum pixel visível em nenhum quadro
 	std::string error;
 };
 
-/// Desenha o arquivo de areia (já com o efeito) em quadros. `stop` interrompe entre os quadros.
+/// PNG com alfa (a prévia só do texto: o xadrez escuro vem do CSS, atrás da imagem).
+std::string EncodePng(wxImage &img) {
+	wxMemoryOutputStream os;
+	if (!img.SaveFile(os, wxBITMAP_TYPE_PNG)) return {};
+	std::vector<unsigned char> buf(os.GetSize());
+	os.CopyTo(buf.data(), buf.size());
+	return "data:image/png;base64," + wxBase64Encode(buf.data(), buf.size()).utf8_string();
+}
+
+/// O libass só mistura sobre o fundo (sem canal alfa): desenha o mesmo quadro sobre preto e sobre branco. Cb = a*c e
+/// Cw = a*c + (1-a)*255, logo a = 1 - (Cw-Cb)/255 e c = Cb/a. Devolve o alfa (0..255) de cada pixel.
+void AlphaFromBlackWhite(std::vector<unsigned char> const& blk, std::vector<unsigned char> const& wht, size_t npx, std::vector<unsigned char> &alpha) {
+	alpha.resize(npx);
+	for (size_t i = 0; i < npx; ++i) {
+		int d = (wht[i * 4] - blk[i * 4]) + (wht[i * 4 + 1] - blk[i * 4 + 1]) + (wht[i * 4 + 2] - blk[i * 4 + 2]);
+		alpha[i] = static_cast<unsigned char>(std::clamp(255 - (d + 1) / 3, 0, 255));
+	}
+}
+
+/// Desenha o arquivo de areia (já com o efeito) em quadros só com o texto, em PNG com alfa. `stop` interrompe entre os quadros.
+/// Passo 1: desenha em baixa resolução e acha a união das caixas dos pixels visíveis de todos os quadros. Passo 2: desenha na
+/// escala que faz essa caixa (mais a margem) caber na área da prévia e recorta todos os quadros por ela.
 RenderedFrames RenderSandbox(AssFile *ass, std::function<bool()> const& stop) {
 	RenderedFrames out;
 	int t0 = INT_MAX, t1 = 0;
@@ -967,25 +992,67 @@ RenderedFrames RenderSandbox(AssFile *ass, std::function<bool()> const& stop) {
 	int px = 0, py = 0;
 	ass->GetResolution(px, py);
 	if (px <= 0 || py <= 0) { px = 1920; py = 1080; }
-	int w = kPreviewWidth;
-	int h = std::max(16, static_cast<int>(std::lround(static_cast<double>(w) * py / px)));
-
-	std::vector<unsigned char> bg = VideoBackground(w, h, t0);
-	if (bg.empty()) {
-		bg.resize(static_cast<size_t>(w) * h * 4);
-		for (size_t i = 0; i < bg.size(); i += 4) { bg[i] = 30; bg[i + 1] = 26; bg[i + 2] = 24; bg[i + 3] = 255; }   // BGRA: cinza escuro neutro
-	}
 
 	SubtitlesProvider *prov = PreviewProvider();
 	prov->LoadSubtitles(ass);
-	out.w = w; out.h = h; out.start_ms = t0; out.dur_ms = span;
+	out.start_ms = t0; out.dur_ms = span;
+	auto time_of = [&](int i) { return (t0 + (static_cast<double>(span) * (i + 0.5)) / n) / 1000.0; };
+
+	// desenha um quadro sobre preto e sobre branco, no tamanho w x h
+	auto draw_pair = [&](int w, int h, double t, std::vector<unsigned char> &blk, std::vector<unsigned char> &wht) {
+		size_t bytes = static_cast<size_t>(w) * h * 4;
+		blk.assign(bytes, 0);
+		wht.assign(bytes, 255);
+		for (size_t i = 3; i < bytes; i += 4) blk[i] = 255;
+		VideoFrame fb{std::move(blk), w, h, w * 4, false};
+		VideoFrame fw{std::move(wht), w, h, w * 4, false};
+		prov->DrawSubtitles(fb, t);
+		prov->DrawSubtitles(fw, t);
+		blk = std::move(fb.data);
+		wht = std::move(fw.data);
+	};
+
+	// passo 1: caixa de todos os quadros
+	const double f1 = 480.0 / px;
+	const int w1 = 480, h1 = std::max(16, static_cast<int>(std::lround(py * f1)));
+	previewbox::Box all;
+	std::vector<unsigned char> blk, wht, alpha;
+	for (int i = 0; i < n; ++i) {
+		if (stop()) { out.error = "aborted"; return out; }
+		draw_pair(w1, h1, time_of(i), blk, wht);
+		AlphaFromBlackWhite(blk, wht, static_cast<size_t>(w1) * h1, alpha);
+		all = previewbox::Union(all, previewbox::OfAlpha(alpha.data(), w1, h1, w1, 8));
+	}
+	if (all.Empty()) { out.empty = true; return out; }
+	previewbox::Box pr = previewbox::Pad(previewbox::Rescale(all, 1.0 / f1, px, py), kPreviewMargin, px, py);
+
+	// passo 2: escala para caber na área e recorte
+	previewbox::Fit fit = previewbox::FitInto(pr.W(), pr.H(), kPreviewWidth, kPreviewMaxH, std::min(2.0, 3000.0 / px));
+	const int cw = std::max(1, static_cast<int>(std::lround(px * fit.scale))), ch = std::max(1, static_cast<int>(std::lround(py * fit.scale)));
+	previewbox::Box crop = previewbox::Rescale(pr, fit.scale, cw, ch);
+	const int ow = crop.W(), oh = crop.H();
+	out.w = ow; out.h = oh;
 	for (int i = 0; i < n; ++i) {
 		if (stop()) { out.error = "aborted"; out.frames.clear(); return out; }
-		double t = (t0 + (static_cast<double>(span) * (i + 0.5)) / n) / 1000.0;
-		VideoFrame f{bg, w, h, w * 4, false};
-		prov->DrawSubtitles(f, t);
-		wxImage img = GetImage(f);
-		std::string enc = EncodeImage(img);
+		draw_pair(cw, ch, time_of(i), blk, wht);
+		wxImage img(ow, oh, false);
+		img.InitAlpha();
+		unsigned char *rgb = img.GetData(), *al = img.GetAlpha();
+		for (int y = 0; y < oh; ++y) {
+			size_t row = (static_cast<size_t>(crop.y0 + y) * cw + crop.x0) * 4;
+			for (int x = 0; x < ow; ++x) {
+				size_t k = row + static_cast<size_t>(x) * 4;
+				int d = (wht[k] - blk[k]) + (wht[k + 1] - blk[k + 1]) + (wht[k + 2] - blk[k + 2]);
+				int a = std::clamp(255 - (d + 1) / 3, 0, 255);
+				size_t o = static_cast<size_t>(y) * ow + x;
+				al[o] = static_cast<unsigned char>(a);
+				if (a == 0) { rgb[o * 3] = rgb[o * 3 + 1] = rgb[o * 3 + 2] = 0; continue; }
+				rgb[o * 3 + 0] = static_cast<unsigned char>(std::min(255, blk[k + 2] * 255 / a));
+				rgb[o * 3 + 1] = static_cast<unsigned char>(std::min(255, blk[k + 1] * 255 / a));
+				rgb[o * 3 + 2] = static_cast<unsigned char>(std::min(255, blk[k + 0] * 255 / a));
+			}
+		}
+		std::string enc = EncodePng(img);
 		if (enc.empty()) { out.error = "encode"; out.frames.clear(); return out; }
 		out.frames.push_back(std::move(enc));
 	}
@@ -1118,6 +1185,11 @@ void RunPreviewJob(lua_State *L, Model const& m, int preview_ref, std::shared_pt
 		return;
 	}
 	auto t_end = std::chrono::steady_clock::now();
+	if (rf.empty) {
+		Diag("previa: sem texto visivel");
+		PostToWindow("{\"type\":\"render_result\",\"id\":" + std::to_string(id) + ",\"ok\":true,\"empty\":true,\"frames\":[]}");
+		return;
+	}
 	auto ms = [](auto a, auto b2) { return static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(b2 - a).count()); };
 	Diag("previa: " + std::to_string(rf.frames.size()) + " quadros " + std::to_string(rf.w) + "x" + std::to_string(rf.h) + " lua=" +
 	     std::to_string(ms(t_begin, t_lua)) + "ms render=" + std::to_string(ms(t_lua, t_end)) + "ms");

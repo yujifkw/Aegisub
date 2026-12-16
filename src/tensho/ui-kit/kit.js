@@ -253,7 +253,7 @@
         const cs = e.pair.map((n) => byName.get(n));
         cs.forEach((c) => used.add(c));
         const caps = (e.captions || []).map((x) => H.tr(x, lang) || '');
-        return { kind: 'pair', controls: cs, label: H.tr(e.label, lang) != null ? H.tr(e.label, lang) : H.labelFor(cs[0], controls), arrow: e.arrow !== false, unit: H.tr(e.unit, lang) || '', captions: caps, mode: e.mode || null };
+        return { kind: 'pair', controls: cs, label: H.tr(e.label, lang) != null ? H.tr(e.label, lang) : H.labelFor(cs[0], controls), arrow: e.arrow !== false, unit: H.tr(e.unit, lang) || '', captions: caps, labels: (e.labels || []).map((x) => H.tr(x, lang) || ''), mode: e.mode || null };
       }
       const c = byName.get(e.name);
       used.add(c);
@@ -1208,6 +1208,7 @@
       i = Math.max(0, Math.min(imgs.length - 1, i));
       if (i === shown) return;
       shown = i;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);   // PNG com alfa: não acumula sobre o quadro anterior
       ctx.drawImage(imgs[i], 0, 0, canvas.width, canvas.height);
     };
     const tick = (ts) => {
@@ -1252,13 +1253,23 @@
         msg.hidden = false;
         return;
       }
+      if (m.empty) {   // nenhum pixel visível em nenhum quadro
+        imgs = []; shown = -1;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        stage.dataset.empty = '1';
+        msg.textContent = text('Sem texto visível nesta linha', 'No visible text on this line');
+        msg.hidden = false;
+        node.dataset.state = 'empty';
+        node.dataset.frames = '0';
+        return;
+      }
       const list = (m.frames || []).map((u) => { const im = new Image(); im.src = u; return im; });
       Promise.all(list.map((im) => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()))).then(() => {
         if (m.id !== seq || !list.length) return;
         imgs = list;
         period = Math.max(300, m.ms || 1000);
         if (canvas.width !== m.w || canvas.height !== m.h) { canvas.width = m.w; canvas.height = m.h; }
-        stage.style.aspectRatio = m.w + ' / ' + m.h;
+        delete stage.dataset.empty;
         shown = -1;
         msg.hidden = true;
         node.dataset.state = 'ok';
@@ -1371,10 +1382,10 @@
     const ctrlNode = (c, extra) => createNode(c, 2, dialog.controls, Object.assign({ layout: true }, extra || {}));
     const unitNode = (text) => { const u = el('span', 'unit'); u.textContent = text; return u; };
     const pairNode = (it) => {
-      const pair = el('div', 'pair');
+      const pair = el('div', 'pair' + (it.controls.every((c) => c.cls === 'checkbox') ? ' sws' : ''));
       it.controls.forEach((c, k) => {
         if (k) { const a = el('span', 'arrow'); if (it.arrow) a.innerHTML = ARROW_RIGHT; pair.append(a); }
-        const n = ctrlNode(c);
+        const n = ctrlNode(c, it.labels && it.labels[k] ? { label: it.labels[k] } : {});
         if (it.captions && it.captions[k]) {
           const cap = el('div', 'cap');
           const t = el('span', 'cap-t'); t.textContent = it.captions[k];
@@ -1432,7 +1443,7 @@
         }
         return r;
       }
-      const r = el('div', 'row' + (wide(it) ? ' wide' : ''));
+      const r = el('div', 'row' + (wide(it) ? ' wide' : '') + (it.kind === 'pair' && it.controls.every((c) => c.cls === 'checkbox') ? ' stack' : ''));
       const lab = el('div', 'rlabel'); lab.textContent = it.label;
       if (it.hint) r.title = it.hint;
       r.append(lab, control(it));
@@ -1647,14 +1658,19 @@
     if (wantLoop) loopObj.schedule(80);
     const first = focusables.find((n) => n.offsetParent !== null) || focusables[0];
     if (focusTabs && bar) { focusTabs = false; bar.focusActive(); }
-    else if (first) { first.focus(); if (first.select && first.tagName === 'INPUT' && first.type === 'text') first.select(); }
+    else if (first) { first.focus({ preventScroll: true }); if (first.select && first.tagName === 'INPUT' && first.type === 'text') first.select(); }
 
     // mede o tamanho natural (sem limite de altura) e avisa o C++, que limita pela tela
     const measure = () => {
       const r = document.documentElement;
+      // 2.10: medir sem o limite de altura tira a rolagem do formulário por um instante e o navegador zera o scrollTop
+      // (o conteúdo pulava para o topo a cada interruptor): guarda a posição e devolve depois da medida
+      const keep = form.scrollTop, keepLeft = form.scrollLeft;
       r.classList.add('measuring');
       const w = Math.ceil(app.offsetWidth), h = Math.ceil(app.offsetHeight);
       r.classList.remove('measuring');
+      if (form.scrollTop !== keep) form.scrollTop = keep;
+      if (form.scrollLeft !== keepLeft) form.scrollLeft = keepLeft;
       root.tensho.resize(w, h);
     };
     remeasure = () => requestAnimationFrame(measure);

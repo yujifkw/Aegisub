@@ -8,13 +8,13 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { margin: 0; height: 100%; background: var(--window); color: var(--text); overflow: hidden;
+html, body { margin: 0; height: 100%; background: var(--window); color: var(--text); overflow: hidden; overflow: clip;   /* clip: nem o foco rola a página (2.10) */
   font: 13px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none;
   font-variant-numeric: tabular-nums; }
 .dlg { display: flex; flex-direction: column; height: 100vh; }
 html.measuring, html.measuring body { height: auto; }
 html.measuring .dlg { height: auto; width: max-content; min-width: 340px; }
-.form { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 18px 20px 14px; }
+.form { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 18px 20px 14px; }
 .grid { display: grid; column-gap: 12px; row-gap: var(--gap); align-items: center; }
 .footer { flex: 0 0 auto; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 12px 20px;
   border-top: 1px solid var(--border); background: var(--surface); }
@@ -53,7 +53,7 @@ select option { background: var(--surface2); color: var(--text); }
 .num .arrows button + button { border-top: 1px solid var(--border); }
 .num .arrows svg { width: 10px; height: 10px; pointer-events: none; }
 
-.sw { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; }
+.sw { position: relative; display: inline-flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; }   /* relative: o input escondido (absolute) não estende a página */
 .sw input { position: absolute; opacity: 0; pointer-events: none; }
 .sw .track { flex: 0 0 auto; width: 34px; height: 20px; border-radius: 10px; background: var(--surface2); border: 1px solid var(--border);
   position: relative; transition: background-color 120ms ease, border-color 120ms ease; }
@@ -93,9 +93,14 @@ button.btn.primary { background: var(--accent); border-color: var(--accent); col
 .row.switchrow { grid-template-columns: minmax(120px, 38%) 1fr; }
 .row.switchrow > .sw { min-width: 0; }
 .row.switchrow > .sw:only-child { grid-column: 1 / -1; }
+.row.stack, .row.stack.wide, .row.switchrow.stack.wide { grid-template-columns: 1fr; row-gap: 6px; }   /* vários interruptores na linha: o rótulo vai em cima e eles usam a largura toda */
 .rlabel { color: var(--text); min-width: 0; overflow-wrap: anywhere; }
 .rctl, .pair { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rctl > *:first-child, .pair > .num, .pair > input, .pair > select, .pair > .swatch, .pair > .numslider { flex: 1 1 0; min-width: 0; }
+.pair.sws { flex-wrap: wrap; gap: 6px 14px; }   /* interruptores lado a lado; se não couberem, quebram de linha sem cortar o texto */
+.pair.sws > .sw { flex: 1 1 auto; align-items: center; }
+.pair.sws .txt { overflow-wrap: normal; white-space: nowrap; }
+.pair.sws .arrow { display: none; }   /* sem setas entre interruptores: sobra espaço para os três lado a lado */
 .pair .arrow { flex: 0 0 auto; color: var(--text2); display: grid; place-items: center; width: 16px; }
 .pair .arrow svg { width: 14px; height: 14px; }
 .unit { color: var(--text2); flex: 0 0 auto; }
@@ -193,13 +198,15 @@ html.busy .form, html.busy .footer { pointer-events: none; opacity: .85; transit
 
 /* ---------- prévia em loop, quadro do vídeo e modos (2.9) ---------- */
 .lprev { flex: 0 0 auto; width: 0; min-width: 100%; padding: 14px 20px 0; }
-.lprev-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 230px; background: #181614; border: 1px solid var(--border);
-  border-radius: var(--radius); overflow: hidden; display: grid; place-items: center; }
-.lprev-canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+.lprev-stage { position: relative; width: 100%; height: 160px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  display: grid; place-items: center;
+  background: conic-gradient(#26262a 25%, #1c1c1f 0 50%, #26262a 0 75%, #1c1c1f 0) 0 0 / 16px 16px; }   /* xadrez escuro, quadrados de 8 px */
+.lprev-canvas { width: auto; height: auto; max-width: 100%; max-height: 100%; display: block; }
 .lprev-busy { position: absolute; top: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); opacity: 0; transition: opacity 120ms ease; }
 .lprev-busy.on { opacity: .9; animation: lprev-pulse 900ms ease-in-out infinite; }
 @keyframes lprev-pulse { 50% { transform: scale(.6); opacity: .4; } }
 .lprev-msg { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; color: #c8c8d0; font-size: 12px; pointer-events: none; }
+.lprev-stage[data-empty="1"] .lprev-msg { top: 50%; bottom: auto; transform: translateY(-50%); font-size: 13px; }
 .lprev-pause { position: absolute; left: 8px; bottom: 8px; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px;
   background: rgba(0,0,0,.45); color: #e8e8ee; cursor: pointer; opacity: .75; transition: opacity 120ms ease, transform 120ms ease-out; }
 .lprev-pause svg { width: 12px; height: 12px; }

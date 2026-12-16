@@ -1127,6 +1127,13 @@ public:
 		if (!card) return;
 		bool v = Visible();
 		root->Show(card, v, false);
+		// 2.10: a margem direita da coluna principal só existe com o painel escondido; com ele visível, o espaço entre os
+		// cartões é o do próprio cartão (o mesmo de vídeo/áudio/grade), sem a margem extra
+		if (wxSizerItem *main_item = root->GetItem(static_cast<size_t>(0))) {
+			int fl = main_item->GetFlag();
+			main_item->SetFlag(v ? (fl & ~wxRIGHT) : (fl | wxRIGHT));
+			main_item->SetBorder(OuterMargin());
+		}
 		if (relayout) RelayoutAbove(this);
 		else GetParent()->GetParent()->Layout();
 		if (v) Rebuild();
@@ -1186,6 +1193,21 @@ public:
 		return s;
 	}
 
+	/// Geometria dos cartões (teste de fumaça 2.10): retângulo de cada cartão na janela principal e a folga interna (px).
+	std::string Geo() const {
+		std::string s = "gap=" + std::to_string(FromDIP(3)) + " dip=" + std::to_string(FromDIP(100)) + " outer=" + std::to_string(OuterMargin());
+		if (!card || !card->GetParent()) return s;
+		wxSize cl = card->GetParent()->GetClientSize();
+		s += " client=" + std::to_string(cl.x) + "x" + std::to_string(cl.y);
+		for (wxWindow *w : card->GetParent()->GetChildren()) {
+			if (w->GetName() != "tensho-card" || !w->IsShown()) continue;
+			wxRect r = w->GetRect();
+			std::string kind = w == card ? "painel" : (w->GetChildren().empty() ? "?" : std::string(w->GetChildren().front()->GetName().utf8_str()));
+			s += " [" + kind + " " + std::to_string(r.x) + "," + std::to_string(r.y) + " " + std::to_string(r.width) + "x" + std::to_string(r.height) + "]";
+		}
+		return s;
+	}
+
 	Row const *FindRow(std::string const& what) const {
 		for (auto const& row : list->Rows())
 			if (!row.header && (row.id == what || std::string(row.name.utf8_str()) == what || ToolMacro(row.id) == what)) return &row;
@@ -1234,7 +1256,8 @@ Panel *PanelOf(agi::Context *c) {
 void Create(agi::Context *context, wxWindow *parent, wxSizer *root) {
 	auto *panel = new Panel(context, parent, root);
 	wxWindow *card = Wrap(panel);
-	root->Add(card, 0, wxEXPAND);
+	// 2.10: mesma margem externa dos outros cartões em cima, embaixo e à direita (topo e base alinhados com vídeo e grade)
+	root->Add(card, 0, wxEXPAND | wxTOP | wxBOTTOM | wxRIGHT, OuterMargin());
 	panel->Init(card);
 }
 
@@ -1263,6 +1286,7 @@ bool TestCommand(agi::Context *context, std::string const& line) {
 	if (!p) { Diag("sem painel"); return true; }
 	auto starts = [&](const char *s) { return rest.rfind(s, 0) == 0; };
 	if (rest == "snap") Diag("SNAP " + p->Snapshot());
+	else if (rest == "geo") Diag("GEO " + p->Geo());
 	else if (starts("click ")) p->TestClick(rest.substr(6));
 	else if (starts("fav ")) p->TestFav(rest.substr(4));
 	else if (starts("move ")) {

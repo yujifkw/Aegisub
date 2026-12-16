@@ -105,7 +105,21 @@
           "label": {
             "pt": "Aplicar em",
             "en": "Apply to"
-          }
+          },
+          "labels": [
+            {
+              "pt": "Primária (\\1c)",
+              "en": "Primary (\\1c)"
+            },
+            {
+              "pt": "Borda (\\3c)",
+              "en": "Outline (\\3c)"
+            },
+            {
+              "pt": "Sombra (\\4c)",
+              "en": "Shadow (\\4c)"
+            }
+          ]
         }
       ]
     },

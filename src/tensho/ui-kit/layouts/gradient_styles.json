@@ -94,5 +94,6 @@
       "key": "c1",
       "when": "t_colors"
     }
-  ]
+  ],
+  "loop": true
 }

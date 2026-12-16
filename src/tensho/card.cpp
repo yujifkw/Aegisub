@@ -61,6 +61,7 @@ class Card final : public wxPanel {
 
 public:
 	explicit Card(wxWindow *parent) : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL | wxCLIP_CHILDREN | wxFULL_REPAINT_ON_RESIZE) {
+		SetName("tensho-card");   // 2.10: os testes de fumaça medem os cartões por este nome
 		SetBackgroundStyle(wxBG_STYLE_PAINT);
 		Bind(wxEVT_PAINT, &Card::OnPaint, this);
 		theme_listener = theme::AddListener([this] { ApplyTheme(); });

@@ -34,6 +34,7 @@
 #include <array>
 #include <boost/container/map.hpp>
 #include <boost/flyweight/flyweight_fwd.hpp>
+#include <functional>
 #include <list>
 #include <vector>
 
@@ -147,7 +148,7 @@ class SubsEditBox final : public wxPanel {
 	wxRadioButton *MakeRadio(wxString const& text, bool start, wxString const& tooltip);
 	/// Tensho (2.6): no visual novo, põe `ctrl` numa moldura plana (tensho/skin.h) e devolve o que vai no sizer
 	/// 2.7: `icon` (id do Tabler, 16 px) vai dentro da moldura, antes do campo, com a dica `tip`; `min_width` em DIP
-	wxWindow *Flat(wxWindow *ctrl, bool monospace = false, const char *icon = nullptr, wxString const& tip = wxString(), int min_width = 0, wxString const& sample = wxString());
+	wxWindow *Flat(wxWindow *ctrl, bool monospace = false, const char *icon = nullptr, wxString const& tip = wxString(), int min_width = 0, wxString const& sample = wxString(), bool dropdown = false, std::function<bool()> dimmed = {});
 	/// Tensho (2.7): no modo Foco somem "Mostrar Original", as margens e o contador de caracteres; volta no Clássico
 	void ApplyUiMode();
 	bool HidesFocusExtras() const;

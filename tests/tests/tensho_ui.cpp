@@ -1,6 +1,7 @@
 // Tensho Edition: testes da parte pura da API Lua tensho.ui (src/tensho/lua_ui_core.h, json_tree.h).
 
 #include "../../src/tensho/lua_ui_core.h"
+#include "../../src/tensho/preview_box.h"
 
 #include <main.h>
 
@@ -285,4 +286,43 @@ TEST(tensho_ui, model_to_json_carries_preview_flag_and_extra_members_only_when_g
 	EXPECT_NE(b.Get("styles"), nullptr);
 	EXPECT_EQ(b.Str("back"), "Voltar");
 	EXPECT_EQ(b.Str("layout"), "glitch");
+}
+
+// Etapa 2.10: caixa da prévia só do texto (união dos quadros, margem, escala, sem pixel visível).
+TEST(tensho_ui, preview_box_union_margin_scale_and_empty) {
+	using namespace tensho::previewbox;
+	unsigned char a[10 * 6] = {};
+	a[1 * 10 + 2] = 200;   // (2,1)
+	a[2 * 10 + 3] = 5;     // abaixo do limiar
+	Box b1 = OfAlpha(a, 10, 6, 10, 8);
+	EXPECT_EQ(b1.x0, 2); EXPECT_EQ(b1.x1, 2); EXPECT_EQ(b1.y0, 1); EXPECT_EQ(b1.y1, 1);
+
+	unsigned char c[10 * 6] = {};
+	c[4 * 10 + 7] = 255;   // (7,4)
+	Box b2 = OfAlpha(c, 10, 6, 10, 8);
+	Box u = Union(b1, b2);
+	EXPECT_EQ(u.x0, 2); EXPECT_EQ(u.y0, 1); EXPECT_EQ(u.x1, 7); EXPECT_EQ(u.y1, 4);
+	EXPECT_EQ(u.W(), 6); EXPECT_EQ(u.H(), 4);
+
+	unsigned char z[10 * 6] = {};
+	Box e = OfAlpha(z, 10, 6, 10, 8);
+	EXPECT_TRUE(e.Empty());
+	EXPECT_TRUE(Union(e, e).Empty());
+	EXPECT_EQ(Union(e, b2).x0, 7);   // vazia e o elemento neutro
+	EXPECT_TRUE(Pad(e, 24, 100, 100).Empty());
+
+	Box p = Pad(u, 24, 100, 50);   // limita ao quadro
+	EXPECT_EQ(p.x0, 0); EXPECT_EQ(p.y0, 0); EXPECT_EQ(p.x1, 31); EXPECT_EQ(p.y1, 28);
+	Box big = Pad(u, 3, 100, 50);
+	EXPECT_EQ(big.x0, 0); EXPECT_EQ(big.x1, 10); EXPECT_EQ(big.y1, 7);
+
+	Box r = Rescale(b2, 4.0, 40, 24);   // pixel (7,4) vira o bloco [28,31]x[16,19]
+	EXPECT_EQ(r.x0, 28); EXPECT_EQ(r.x1, 31); EXPECT_EQ(r.y0, 16); EXPECT_EQ(r.y1, 19);
+
+	Fit f = FitInto(1120, 100, 560, 220, 2.0);   // largura manda
+	EXPECT_DOUBLE_EQ(f.scale, 0.5); EXPECT_EQ(f.w, 560); EXPECT_EQ(f.h, 50);
+	Fit g = FitInto(200, 880, 560, 220, 2.0);   // altura manda
+	EXPECT_DOUBLE_EQ(g.scale, 0.25); EXPECT_EQ(g.h, 220); EXPECT_EQ(g.w, 50);
+	Fit s = FitInto(40, 20, 560, 220, 2.0);   // texto pequeno: ampliação limitada
+	EXPECT_DOUBLE_EQ(s.scale, 2.0); EXPECT_EQ(s.w, 80);
 }

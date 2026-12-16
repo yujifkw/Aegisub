@@ -7915,5 +7915,9 @@ msgstr "&Proporção"
 msgid "Edit the style of this line"
 msgstr "Editar o estilo desta linha"
 
+# Tensho Edition: etapa 2.10
+msgid "Edit style"
+msgstr "Editar estilo"
+
 msgid "License"
 msgstr "Licença"

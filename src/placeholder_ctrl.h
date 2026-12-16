@@ -18,6 +18,11 @@
 
 #include <wx/settings.h>
 
+#include "tensho/modern.h" // Tensho Edition: cores do placeholder seguem o tema
+#ifdef _WIN32
+#include "tensho/theme.h"
+#endif
+
 // Defined in osx_utils.mm
 void SetPlaceholderText(wxWindow *window, wxString const& placeholder);
 
@@ -28,6 +33,14 @@ void SetPlaceholderText(wxWindow *window, wxString const& placeholder);
 /// text describing the control when the value would otherwise be empty, which
 /// is removed when the control is focused to begin typing in it, and restored
 /// when the control loses focus and the value is empty
+/// Cor do texto do placeholder (dim) ou do texto digitado. No visual novo vem do tema (text2 / text).
+inline wxColour PlaceholderColour(bool dim) {
+#ifdef _WIN32
+	if (tensho::Modern()) return dim ? tensho::theme::Ui().text2 : tensho::theme::Ui().text;
+#endif
+	return wxSystemSettings::GetColour(dim ? wxSYS_COLOUR_GRAYTEXT : wxSYS_COLOUR_WINDOWTEXT);
+}
+
 template<class BaseCtrl>
 class Placeholder final : public BaseCtrl {
 	wxString placeholder; ///< Placeholder string
@@ -46,7 +59,7 @@ class Placeholder final : public BaseCtrl {
 
 		if (is_placeholder) {
 			BaseCtrl::ChangeValue("");
-			BaseCtrl::SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT));
+			BaseCtrl::SetForegroundColour(PlaceholderColour(false));
 		}
 	}
 
@@ -69,7 +82,7 @@ public:
 	{
 		Create(parent, size, style);
 		BaseCtrl::SetToolTip(tooltip);
-		BaseCtrl::SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
+		BaseCtrl::SetForegroundColour(PlaceholderColour(true));
 
 		BaseCtrl::Bind(wxEVT_SET_FOCUS, &Placeholder::OnSetFocus, this);
 		BaseCtrl::Bind(wxEVT_KILL_FOCUS, &Placeholder::OnKillFocus, this);
@@ -84,11 +97,11 @@ public:
 		if (new_value.empty() && !this->HasFocus()) {
 			is_placeholder = true;
 			new_value = placeholder;
-			BaseCtrl::SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
+			BaseCtrl::SetForegroundColour(PlaceholderColour(true));
 		}
 		else {
 			is_placeholder = false;
-			BaseCtrl::SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT));
+			BaseCtrl::SetForegroundColour(PlaceholderColour(false));
 		}
 
 		// This check should be pointless, but wxGTK is awesome and generates
@@ -96,6 +109,9 @@ public:
 		if (new_value != BaseCtrl::GetValue())
 			BaseCtrl::ChangeValue(new_value);
 	}
+
+	/// O campo está mostrando o placeholder (e não um valor)?
+	bool IsPlaceholder() const { return is_placeholder; }
 
 	/// Override GetValue to return empty when in placeholder mode rather than the placeholder text
 	wxString GetValue() const override {

@@ -8,9 +8,12 @@
 #include <memory>
 #include <windows.h>
 #include <commctrl.h>
+#include <uxtheme.h>
+#pragma comment(lib, "uxtheme.lib")
 
 #include <wx/dcbuffer.h>
 #include <wx/dcgraph.h>
+#include <wx/combobox.h>
 #include <wx/font.h>
 #include <wx/fontenum.h>
 #include <wx/graphics.h>
@@ -191,13 +194,45 @@ void GhostButton::OnPaint(wxPaintEvent &) {
 // ---- Field -------------------------------------------------------------------------------------------------------
 
 namespace {
+/// Dropdown (2.10): corta fora a seta nativa do combo. O combo é maior que o painel (a seta nativa fica na parte que
+/// sobra, escondida) e a moldura desenha a própria seta, discreta.
+class ClipPanel final : public wxPanel {
+public:
+	explicit ClipPanel(wxWindow *parent) : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE | wxCLIP_CHILDREN) {
+		Bind(wxEVT_SIZE, [this](wxSizeEvent &e) { Place(); e.Skip(); });
+	}
+	void Hold(wxWindow *c) {
+		held = c;
+		// sem o estilo visual do sistema (que ignora as cores do tema e desenha borda própria): as cores do wx valem
+		// e a moldura da própria combo é cortada pelo painel
+		SetWindowTheme(reinterpret_cast<HWND>(c->GetHWND()), L"", L"");
+		EnumChildWindows(reinterpret_cast<HWND>(c->GetHWND()), [](HWND h, LPARAM) -> BOOL { SetWindowTheme(h, L"", L""); return TRUE; }, 0);
+		SetMinSize(wxSize(std::max(FromDIP(20), c->GetSize().x - ButtonWidth()), c->GetBestSize().y - 2 * kCrop));
+		Place();
+	}
+private:
+	static constexpr int kCrop = 3;   // px: a moldura 3D da combo (sem tema) fica fora do painel
+	int ButtonWidth() const { return wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, const_cast<ClipPanel *>(this)) + FromDIP(6); }
+	void Place() {
+		if (!held) return;
+		wxSize cs = GetClientSize();
+		int h = held->GetBestSize().y;
+		held->SetSize(-kCrop, -kCrop, cs.x + ButtonWidth() + kCrop, h);
+	}
+	wxWindow *held = nullptr;
+};
+
 class FieldBox final : public wxPanel {
 public:
 	FieldBox(wxWindow *parent, wxWindow *ctrl, int min_height, bool mono, FieldOptions const& opt)
 	: wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE | wxFULL_REPAINT_ON_RESIZE), ctrl(ctrl)
-	, icon(opt.icon ? opt.icon : ""), inset(opt.inset) {
+	, icon(opt.icon ? opt.icon : ""), inset(opt.inset), arrow(opt.arrow), dimmed(opt.dimmed) {
 		SetBackgroundStyle(wxBG_STYLE_PAINT);
-		ctrl->Reparent(this);
+		if (arrow) {
+			clip = new ClipPanel(this);
+			ctrl->Reparent(clip);
+		}
+		else ctrl->Reparent(this);
 		if (mono) {
 			wxFont f = ctrl->GetFont();
 			for (const char *face : {"Cascadia Mono", "Consolas"}) {
@@ -212,7 +247,12 @@ public:
 		auto *s = new wxBoxSizer(wxHORIZONTAL);
 		// com ícone: 8 px de respiro, 16 px do ícone e 4 px até o campo (o ícone é pintado pela moldura)
 		if (!icon.empty()) s->AddSpacer(FromDIP(8 + 16 + 2));
-		s->Add(ctrl, 1, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(icon.empty() ? 6 : 4));
+		if (arrow) {
+			clip->Hold(ctrl);
+			s->Add(clip, 1, wxALIGN_CENTER_VERTICAL);
+			s->AddSpacer(FromDIP(kArrowStrip));
+		}
+		else s->Add(ctrl, 1, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(icon.empty() ? 6 : 4));
 		SetSizer(s);
 		SetMinSize(wxSize(opt.min_width ? FromDIP(opt.min_width) : -1, min_height));
 		if (!opt.tooltip.empty()) SetToolTip(opt.tooltip);
@@ -221,7 +261,11 @@ public:
 		Bind(wxEVT_CHILD_FOCUS, [this](wxChildFocusEvent &e) { e.Skip(); Refresh(); });
 		ctrl->Bind(wxEVT_SET_FOCUS, focus);
 		ctrl->Bind(wxEVT_KILL_FOCUS, focus);
-		Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &) { this->ctrl->SetFocus(); });
+		Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &e) {
+			this->ctrl->SetFocus();
+			if (arrow && e.GetX() >= GetClientSize().x - FromDIP(kArrowStrip))
+				if (auto *cb = dynamic_cast<wxComboBox *>(this->ctrl)) cb->Popup();   // a seta é desenhada pela moldura
+		});
 		Apply();
 		theme_listener = theme::AddListener([this] { Apply(); });
 	}
@@ -232,7 +276,8 @@ private:
 		auto const& p = theme::Ui();
 		SetBackgroundColour(GetParent()->GetBackgroundColour());
 		ctrl->SetBackgroundColour(inset ? p.surface : p.surface2);
-		ctrl->SetForegroundColour(p.text);
+		ctrl->SetForegroundColour(dimmed && dimmed() ? p.text2 : p.text);
+		if (clip) clip->SetBackgroundColour(inset ? p.surface : p.surface2);
 		Refresh();
 	}
 
@@ -254,6 +299,13 @@ private:
 		else dc.SetPen(*wxTRANSPARENT_PEN);
 		dc.SetBrush(wxBrush(inset ? p.surface : p.surface2));
 		dc.DrawRoundedRectangle(0, 0, sz.x, sz.y, FromDIP(6));
+		if (arrow) {
+			wxBitmapBundle ab = icons::ById("chevron-down", 14, p.text2, p.text2);
+			if (ab.IsOk()) {
+				wxBitmap bmp = ab.GetBitmapFor(this);
+				dc.DrawBitmap(bmp, sz.x - FromDIP(kArrowStrip) + (FromDIP(kArrowStrip) - bmp.GetLogicalWidth()) / 2 - FromDIP(2), (sz.y - bmp.GetLogicalHeight()) / 2, true);
+			}
+		}
 		if (!icon.empty()) {
 			wxBitmapBundle b = icons::ById(icon.c_str(), 16, p.text2, p.text2);
 			if (b.IsOk()) {
@@ -263,9 +315,12 @@ private:
 		}
 	}
 
+	static constexpr int kArrowStrip = 22;   // DIP reservados à direita para a seta
 	wxWindow *ctrl;
+	ClipPanel *clip = nullptr;
 	std::string icon;
-	bool inset = false;
+	bool inset = false, arrow = false;
+	std::function<bool()> dimmed;
 	int theme_listener = 0;
 };
 }

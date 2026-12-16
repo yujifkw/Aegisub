@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
 
 #include <wx/bmpbndl.h>
@@ -65,6 +66,8 @@ struct FieldOptions {
 	wxString tooltip;             ///< dica ao passar o mouse sobre a moldura (inclusive o ícone)
 	int min_width = 0;            ///< largura mínima da moldura, em px lógicos (0 = a do campo)
 	wxString sample;              ///< texto de exemplo: o campo ganha largura mínima para ele (na fonte já aplicada)
+	bool arrow = false;           ///< dropdown (2.10): a seta nativa fica escondida e a moldura pinta uma seta discreta em `text2`; clicar nela abre a lista
+	std::function<bool()> dimmed; ///< campo mostrando placeholder (2.10): o texto fica em `text2` em vez de `text`
 	bool inset = false;           ///< campo sobre um cartão em `surface2` (painel Configurações): fundo `surface` e borda de 1 px sempre
 };
 
