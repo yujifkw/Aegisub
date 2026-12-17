@@ -19,6 +19,7 @@
         { "command" : "subtitle/save" },
         { "command" : "subtitle/save/as" },
         { "command" : "tool/export" },
+        { "command" : "tensho/ytt/export" },
         { "recent" : "Subtitle" },
         {},
         { "command" : "subtitle/properties" },

@@ -146,6 +146,15 @@ namespace {
 			hotkey::inst->SetHotkeyMap(std::move(hk_map));
 	}
 
+
+	// Tensho (2.14): Ctrl-Q/E, Ctrl-Shift-Q/E (inserir) e Ctrl-D (duplicar); o split/before sai do Ctrl-D para o
+	// Alt-D e o app/exit perde o Ctrl-Q. Ver tensho/hotkey_core.h.
+	void migrate_tensho_4() {
+		auto hk_map = hotkey::inst->GetHotkeyMap();
+		if (tensho::hotkey_migrate::MigrateLineShortcuts(hk_map) > 0)
+			hotkey::inst->SetHotkeyMap(std::move(hk_map));
+	}
+
 }
 
 namespace hotkey {
@@ -214,6 +223,12 @@ void init() {
 	if (boost::find(migrations, "tensho-3") == end(migrations)) {
 		migrate_tensho_3();
 		migrations.emplace_back("tensho-3");
+	}
+
+	// Tensho: ver migrate_tensho_4
+	if (boost::find(migrations, "tensho-4") == end(migrations)) {
+		migrate_tensho_4();
+		migrations.emplace_back("tensho-4");
 	}
 
 	OPT_SET("App/Hotkey Migrations")->SetListString(std::move(migrations));

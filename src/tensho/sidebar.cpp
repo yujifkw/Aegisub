@@ -21,6 +21,7 @@
 #include <libaegisub/path.h>
 #include <libaegisub/signal.h>
 
+#include <wx/radiobut.h>
 #include <wx/app.h>
 #include <wx/button.h>
 #include <wx/checkbox.h>
@@ -716,12 +717,10 @@ public:
 
 		scripts_title = MakeGroupTitle(body, "TenshoScripts");
 		lang_label = new wxStaticText(body, wxID_ANY, _("Language"));
-		lang = new wxChoice(body, wxID_ANY);
-		lang->Append(wxString::FromUTF8("Portugu\xC3\xAAs"));
-		lang->Append("English");
-		skin::FieldOptions fo;
-		fo.inset = true;
-		lang_box = skin::Field(lang, FromDIP(28), false, fo);
+		// 2 idiomas: controle segmentado em vez de lista suspensa (os radios ficam escondidos e mandam no estado)
+		lang_pt = new wxRadioButton(body, wxID_ANY, wxString::FromUTF8("Portugu\xC3\xAAs"), wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
+		lang_en = new wxRadioButton(body, wxID_ANY, "English");
+		lang_box = skin::Segmented(body, lang_pt, lang_en);
 		alpha = new skin::Switch(body, _("Alpha as 0 to 100%"));
 		update = new skin::Switch(body, _("Update automatically"));
 		update->SetToolTip(_("Used by the TenshoScripts loader outside of the Edition; here the Mod updates itself."));
@@ -761,7 +760,8 @@ public:
 		};
 		open_conn = OPT_SUB(kSettingsOpenOpt, [this](agi::OptionValue const&) { Apply(); });
 		license->on_relayout = [this] { Relayout(); };
-		lang->Bind(wxEVT_CHOICE, [this](wxCommandEvent &) { Set(kLangConfKey, lang->GetSelection() == 0 ? "pt" : "en"); });
+		lang_pt->Bind(wxEVT_RADIOBUTTON, [this](wxCommandEvent &) { Set(kLangConfKey, "pt"); });
+		lang_en->Bind(wxEVT_RADIOBUTTON, [this](wxCommandEvent &) { Set(kLangConfKey, "en"); });
 		alpha->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent &) { Set(kAlpha100ConfKey, BoolText(alpha->GetValue())); });
 		update->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent &) { Set(kAutoUpdateConfKey, BoolText(update->GetValue())); });
 		prefs->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { if (on_preferences) on_preferences(); });
@@ -793,7 +793,7 @@ public:
 	/// Relê o arquivo (outro programa, ou o loader, pode ter mexido).
 	void Load() {
 		std::string conf = ReadConf();
-		lang->SetSelection(ConfLang(conf) == "pt" ? 0 : 1);
+		(ConfLang(conf) == "pt" ? lang_pt : lang_en)->SetValue(true);
 		alpha->SetValue(ConfBool(conf, kAlpha100ConfKey, false));
 		update->SetValue(ConfBool(conf, kAutoUpdateConfKey, true));
 	}
@@ -807,8 +807,6 @@ public:
 		lang_label->SetForegroundColour(pal.text);
 		scripts_title->SetBackgroundColour(pal.surface2);
 		scripts_title->SetForegroundColour(pal.text2);
-		lang->SetBackgroundColour(pal.surface);
-		lang->SetForegroundColour(pal.text);
 		divider->SetBackgroundColour(pal.border_solid);
 		license->ApplyTheme();
 		head->Refresh();
@@ -834,12 +832,12 @@ public:
 	}
 
 	std::string State() const {
-		return std::string("settings=") + (Open() ? "open" : "closed") + " lang=" + (lang->GetSelection() == 0 ? "pt" : "en") +
+		return std::string("settings=") + (Open() ? "open" : "closed") + " lang=" + (lang_pt->GetValue() ? "pt" : "en") +
 		       " alpha=" + BoolText(alpha->GetValue()) + " update=" + BoolText(update->GetValue()) +
 		       " keyfocus=" + (license->edit->HasFocus() ? "1" : "0") +
 		       " body=" + std::to_string(body->GetSize().y) + "/" + std::to_string(body->ContentHeight());
 	}
-	void TestLang(std::string const& v) { lang->SetSelection(v == "pt" ? 0 : 1); Set(kLangConfKey, v == "pt" ? "pt" : "en"); }
+	void TestLang(std::string const& v) { (v == "pt" ? lang_pt : lang_en)->SetValue(true); Set(kLangConfKey, v == "pt" ? "pt" : "en"); }
 	void TestAlpha(bool v) { alpha->SetValue(v); Set(kAlpha100ConfKey, BoolText(v)); }
 	void TestUpdate(bool v) { update->SetValue(v); Set(kAutoUpdateConfKey, BoolText(v)); }
 
@@ -921,7 +919,7 @@ private:
 	Head *head = nullptr;
 	ScrollBody *body = nullptr;
 	wxStaticText *lang_label = nullptr, *scripts_title = nullptr;
-	wxChoice *lang = nullptr;
+	wxRadioButton *lang_pt = nullptr, *lang_en = nullptr;
 	wxWindow *lang_box = nullptr, *divider = nullptr;
 	skin::Switch *alpha = nullptr, *update = nullptr;
 	NavRow *prefs = nullptr;

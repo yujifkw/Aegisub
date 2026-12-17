@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <iterator>
 #include <string_view>
+#include <vector>
 
 namespace tensho::mode {
 
@@ -31,6 +32,11 @@ inline constexpr std::string_view kFocusHiddenMenu[] = {
 	"audio/open/blank", "audio/open/noise",
 	// Ajuda
 	"help/irc", "help/bugs",
+};
+
+/// Comandos que o Foco tira só do menu de contexto da grade (2.14); no menu principal e nos atalhos continuam.
+inline constexpr std::string_view kFocusHiddenGridContext[] = {
+	"edit/line/join/concatenate", "edit/line/join/keep_first", "edit/line/join/as_karaoke", "audio/save/clip",
 };
 
 /// Submenus (pelo nome em default_menu.json) que o Foco tira.
@@ -59,8 +65,29 @@ bool in(std::string_view const (&list)[N], std::string_view s) { return std::fin
 }
 
 inline bool FocusHidesMenuCommand(std::string_view command) { return detail::in(kFocusHiddenMenu, command); }
+inline bool FocusHidesGridContextCommand(std::string_view command) { return detail::in(kFocusHiddenGridContext, command); }
 inline bool FocusHidesSubmenu(std::string_view submenu) { return detail::in(kFocusHiddenSubmenu, submenu); }
 inline bool FocusHidesToolbarButton(std::string_view command) { return detail::in(kFocusHiddenToolbar, command); }
+
+/// Limpeza dos separadores de um menu: recebe, na ordem, se cada item é separador e devolve quais itens ficam.
+/// Tira separadores no começo, no fim e os repetidos (sobram depois que o Foco esconde os comandos de um grupo).
+inline std::vector<bool> KeepAfterSeparatorCleanup(std::vector<bool> const& is_separator) {
+	std::vector<bool> keep(is_separator.size(), true);
+	bool prev_sep = true;   // "antes do primeiro item" conta como separador: o do começo cai
+	for (size_t i = 0; i < is_separator.size(); ++i) {
+		if (is_separator[i]) {
+			if (prev_sep) keep[i] = false;
+			prev_sep = true;
+		}
+		else prev_sep = false;
+	}
+	for (size_t i = is_separator.size(); i-- > 0;) {
+		if (!keep[i]) continue;
+		if (!is_separator[i]) break;
+		keep[i] = false;   // separador no fim
+	}
+	return keep;
+}
 
 /// Valor da opção `Tensho/UI Mode` -> Foco? ("classico" é o Clássico; qualquer outra coisa é o padrão, Foco.)
 inline bool IsFocusValue(std::string_view option) { return option != "classico"; }

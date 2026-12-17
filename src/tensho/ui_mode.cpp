@@ -23,6 +23,7 @@ bool Focus() {
 }
 
 bool HidesMenuCommand(std::string_view command) { return Focus() && FocusHidesMenuCommand(command); }
+bool HidesGridContextCommand(std::string_view command) { return Focus() && FocusHidesGridContextCommand(command); }
 bool HidesSubmenu(std::string_view submenu) { return Focus() && FocusHidesSubmenu(submenu); }
 bool HidesToolbarButton(std::string_view command) {
 	// o botão das dimensões do vídeo só existe no Foco (no Clássico o zoom fica na barra de baixo do vídeo)

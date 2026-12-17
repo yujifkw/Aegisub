@@ -28,3 +28,29 @@ TEST(tensho_mode, option_value) {
 	EXPECT_TRUE(mode::IsFocusValue(""));
 	EXPECT_FALSE(mode::IsFocusValue("classico"));
 }
+
+// ---- 2.14: menu de contexto da grade no Foco ----
+
+TEST(tensho_mode, grid_context_focus_hides_join_and_audio_clip_only_there) {
+	for (const char *c : {"edit/line/join/concatenate", "edit/line/join/keep_first", "edit/line/join/as_karaoke", "audio/save/clip"}) {
+		EXPECT_TRUE(mode::FocusHidesGridContextCommand(c)) << c;
+		// o menu principal e os atalhos continuam com os comandos: a lista geral do Foco não os esconde
+		EXPECT_FALSE(mode::FocusHidesMenuCommand(c)) << c;
+	}
+	for (const char *c : {"subtitle/insert/before", "edit/line/duplicate", "edit/line/split/before", "time/continuous/start",
+	                      "edit/line/cut", "edit/line/delete", "tensho/ytt/export", "grid/fold/toggle"})
+		EXPECT_FALSE(mode::FocusHidesGridContextCommand(c)) << c;
+}
+
+TEST(tensho_mode, separator_cleanup) {
+	using V = std::vector<bool>;
+	// grupo do meio some: sobram dois separadores seguidos
+	EXPECT_EQ(mode::KeepAfterSeparatorCleanup(V{0, 1, 0, 1, 1, 0}), (V{1, 1, 1, 1, 0, 1}));
+	// começo e fim
+	EXPECT_EQ(mode::KeepAfterSeparatorCleanup(V{1, 0, 1}), (V{0, 1, 0}));
+	EXPECT_EQ(mode::KeepAfterSeparatorCleanup(V{1, 1, 0, 1, 1}), (V{0, 0, 1, 0, 0}));
+	// já limpo: nada muda; vazio e só separadores
+	EXPECT_EQ(mode::KeepAfterSeparatorCleanup(V{0, 1, 0}), (V{1, 1, 1}));
+	EXPECT_EQ(mode::KeepAfterSeparatorCleanup(V{}), V{});
+	EXPECT_EQ(mode::KeepAfterSeparatorCleanup(V{1, 1}), (V{0, 0}));
+}

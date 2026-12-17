@@ -222,6 +222,7 @@ elif host_machine.system() == 'windows'
         'tensho/tensho_commands.cpp',
         'tensho/theme.cpp',
         'tensho/ui_mode.cpp',
+        'tensho/ytt_export.cpp',
     )
 
     res_inc = include_directories('bitmaps/windows')

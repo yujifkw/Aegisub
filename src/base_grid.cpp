@@ -46,6 +46,7 @@
 #include "subs_controller.h"
 #include "video_controller.h"
 #include "tensho/modern.h" // Tensho Edition
+#include "tensho/ui_mode.h" // Tensho Edition (2.14)
 
 #include <libaegisub/util.h>
 
@@ -600,7 +601,11 @@ void BaseGrid::OnMouseEvent(wxMouseEvent &event) {
 void BaseGrid::OnContextMenu(wxContextMenuEvent &evt) {
 	wxPoint pos = evt.GetPosition();
 	if (pos == wxDefaultPosition || ScreenToClient(pos).y > lineHeight) {
-		if (!context_menu) context_menu = menu::GetMenu("grid_context", (wxID_HIGHEST + 1) + 8000, context);
+		// Tensho (2.14): o menu muda com o modo Foco/Clássico (e com o comando de exportar YTT), então refaz na troca
+		if (!context_menu || context_menu_focus != tensho::mode::Focus()) {
+			context_menu_focus = tensho::mode::Focus();
+			context_menu = menu::GetMenu("grid_context", (wxID_HIGHEST + 1) + 8000, context);
+		}
 		menu::OpenPopupMenu(context_menu.get(), this);
 	}
 	else {

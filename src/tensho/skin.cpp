@@ -385,7 +385,9 @@ private:
 		dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
 		dc.Clear();
 		dc.SetPen(*wxTRANSPARENT_PEN);
-		dc.SetBrush(wxBrush(p.surface2));
+		// trilho: num pai já em surface2 (cartão de Configurações) usa surface para não sumir
+		wxColour track = GetParent()->GetBackgroundColour() == p.surface2 ? p.surface : p.surface2;
+		dc.SetBrush(wxBrush(track));
 		dc.DrawRoundedRectangle(0, 0, sz.x, sz.y, FromDIP(6));
 		int half = sz.x / 2, pad = FromDIP(2);
 		dc.SetFont(GetFont());
@@ -393,10 +395,10 @@ private:
 			wxRect seg(i * half, 0, i ? sz.x - half : half, sz.y);
 			bool on = radios[i]->GetValue(), enabled = radios[i]->IsEnabled();
 			if (on) {
-				dc.SetBrush(wxBrush(Blend(p.surface2, p.accent, 0.30)));
+				dc.SetBrush(wxBrush(Blend(track, p.accent, 0.30)));
 				dc.DrawRoundedRectangle(seg.Deflate(pad), FromDIP(5));
 			}
-			dc.SetTextForeground(!enabled ? Blend(p.surface2, p.text2, 0.6) : on ? p.text : p.text2);
+			dc.SetTextForeground(!enabled ? Blend(track, p.text2, 0.6) : on ? p.text : p.text2);
 			wxString l = Label(radios[i]);
 			wxSize t = dc.GetTextExtent(l);
 			dc.DrawText(l, seg.x + (seg.width - t.x) / 2, (sz.y - t.y) / 2);

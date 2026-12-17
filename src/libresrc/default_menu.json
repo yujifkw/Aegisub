@@ -24,6 +24,8 @@
         { "command" : "grid/fold/toggle" },
         { "command" : "grid/fold/clear" },
         {},
+        { "command" : "tensho/ytt/export" },
+        {},
         { "command" : "edit/line/cut" },
         { "command" : "edit/line/copy" },
         { "command" : "edit/line/paste" },

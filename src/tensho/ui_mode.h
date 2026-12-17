@@ -16,6 +16,7 @@ namespace tensho::mode {
 bool Focus();
 /// Os itens a esconder no Foco (sempre falso no Clássico).
 bool HidesMenuCommand(std::string_view command);
+bool HidesGridContextCommand(std::string_view command);
 bool HidesSubmenu(std::string_view submenu);
 bool HidesToolbarButton(std::string_view command);
 
@@ -27,6 +28,7 @@ void AddPreferencesRow(OptionPage *page, PageSection section);
 namespace tensho::mode {
 inline bool Focus() { return false; }
 inline bool HidesMenuCommand(std::string_view) { return false; }
+inline bool HidesGridContextCommand(std::string_view) { return false; }
 inline bool HidesSubmenu(std::string_view) { return false; }
 inline bool HidesToolbarButton(std::string_view) { return false; }
 }

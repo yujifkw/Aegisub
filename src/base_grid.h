@@ -98,6 +98,7 @@ class BaseGrid final : public wxWindow {
 
 	/// Cached grid body context menu
 	std::unique_ptr<wxMenu> context_menu;
+	bool context_menu_focus = false; ///< Tensho (2.14): modo Foco com que o menu de contexto foi montado
 
 	void OnDPIChanged(wxDPIChangedEvent &e);
 	void OnContextMenu(wxContextMenuEvent &evt);

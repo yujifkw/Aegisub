@@ -9,6 +9,7 @@
 #include "proxy_copy.h"
 #include "sidebar.h"
 #include "ui_mode.h"
+#include "ytt_export.h"
 
 #include "options.h"
 
@@ -86,6 +87,18 @@ struct tensho_ui_mode final : public Command {
 	void operator()(agi::Context *) override {
 		OPT_SET("Tensho/UI Mode")->SetString(tensho::mode::Focus() ? "classico" : "foco");
 	}
+};
+
+/// tensho/ytt/export: salva o .ass, abre as opções do YTSubConverter e grava o .ytt ao lado do .ass (2.14).
+struct tensho_ytt_export final : public Command {
+	CMD_NAME("tensho/ytt/export")
+	STR_MENU("Export YTT (YTSubConverter)...")
+	STR_DISP("Export YTT (YTSubConverter)")
+	STR_HELP("Opens the YTSubConverter options and saves the .ytt next to the .ass file, with the same name")
+	CMD_TYPE(COMMAND_VALIDATE)
+
+	bool Validate(const agi::Context *c) override { return tensho::yttexport::CanExport(c); }
+	void operator()(agi::Context *c) override { tensho::yttexport::Export(c); }
 };
 
 struct tensho_sidebar_toggle final : public Command {
@@ -196,6 +209,7 @@ void init_tensho() {
 	reg(std::make_unique<tensho_preview_detach>());
 	reg(std::make_unique<tensho_ui_mode>());
 	reg(std::make_unique<tensho_palette>());
+	reg(std::make_unique<tensho_ytt_export>());
 	reg(std::make_unique<tensho_sidebar_toggle>());
 	reg(std::make_unique<tensho_sidebar_collapse>());
 	reg(std::make_unique<tensho_video_proxy>());

@@ -27,7 +27,8 @@
 #include "format.h"
 #include "libresrc/libresrc.h"
 #include "options.h"
-#include "tensho/ui_mode.h" // Tensho: modo Foco/Clássico
+#include "tensho/ui_mode.h"
+#include "tensho/ui_mode_core.h" // Tensho: modo Foco/Clássico
 #include "utils.h"
 
 #include <libaegisub/cajun/reader.h>
@@ -341,6 +342,10 @@ json::Array const& get_menu(std::string const& name) {
 
 wxMenu *build_menu(std::string const& name, agi::Context *c, CommandManager *cm, wxMenu *menu = nullptr);
 
+/// Tensho (2.14): construindo o menu de contexto da grade (o Foco esconde dele join e "criar clipe de áudio",
+/// que continuam no menu principal e nos atalhos).
+bool building_grid_context = false;
+
 /// Recursively process a single entry in the menu json
 /// @param parent Menu to add the item(s) from this entry to
 /// @param c Project context to bind the menu to
@@ -382,6 +387,7 @@ void process_menu_item(wxMenu *parent, agi::Context *c, json::Object const& ele,
 
 	read_entry(ele, "text", &text);
 	if (tensho::mode::HidesMenuCommand(command)) return; // Tensho: modo Foco
+	if (building_grid_context && tensho::mode::HidesGridContextCommand(command)) return; // Tensho: modo Foco (2.14)
 
 	try {
 		int id = cm->AddCommand(cmd::get(command), parent, text, context);
@@ -411,8 +417,21 @@ void process_menu_item(wxMenu *parent, agi::Context *c, json::Object const& ele,
 /// @param c Project context to bind the menu to
 wxMenu *build_menu(std::string const& name, agi::Context *c, CommandManager *cm, wxMenu *menu) {
 	if (!menu) menu = new wxMenu;
+	const bool was_grid_context = building_grid_context;
+	building_grid_context = name == "grid_context";
 	for (auto const& item : get_menu(name))
 		process_menu_item(menu, c, item, cm);
+	building_grid_context = was_grid_context;
+
+	// Tensho (2.14): no Foco, tirar os comandos de um grupo pode deixar separadores no começo, no fim ou repetidos
+	if (name == "grid_context" && tensho::mode::Focus()) {
+		auto &items = menu->GetMenuItems();
+		std::vector<bool> is_sep;
+		for (auto *item : items) is_sep.push_back(item->IsSeparator());
+		auto keep = tensho::mode::KeepAfterSeparatorCleanup(is_sep);
+		for (size_t i = keep.size(); i-- > 0;)
+			if (!keep[i]) menu->Delete(items[i]);
+	}
 	return menu;
 }
 
