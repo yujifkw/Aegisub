@@ -502,6 +502,10 @@ class AutomationMenu final : public wxMenu {
 		WorkItem top("");
 		for (auto macro : macros) {
 			const auto name = from_wx(macro->StrMenu(c));
+			// Tensho: os submenus "Tensho" (Preview YT, atualizações) e "TenshoScripts" (uma macro por ferramenta)
+			// repetem o painel lateral e o player nativo. Os comandos continuam registrados (painel, paleta, atalhos).
+			if (name.starts_with("Tensho/") || name.starts_with("TenshoScripts/"))
+				continue;
 			WorkItem *parent = &top;
 			for (auto section : agi::Split(name, wxS('/'))) {
 				std::string sectionname(section.begin(), section.end());
