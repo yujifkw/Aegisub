@@ -67,6 +67,8 @@ inline const Entry kMap[] = {
 	{"grid/line/next/create", "plus"},
 	// dimensões do vídeo (2.6)
 	{"tensho/video/dimensions", "aspect-ratio"},
+	// exportar YTT (2.15)
+	{"tensho/ytt/export", "file-ytt"},
 	// editar estilo (2.7)
 	{"tensho/style/edit", "pencil"},
 };
@@ -96,7 +98,7 @@ inline const Duo kDuo[] = {
 	{"clock-cog", Bits({2, 3, 4, 5, 6, 7})}, {"clock-edit", Bits({0})}, {"clock-play", Bits({2})}, {"code", Bits({2})},
 	{"color-filter", Bits({2})}, {"color-picker", Bits({0})}, {"crop", Bits({1})}, {"cut", Bits({2, 3})},
 	{"device-floppy", Bits({2})}, {"device-mobile-vibration", Bits({3})}, {"eye", Bits({0})}, {"eye-off", Bits({0})},
-	{"file-plus", Bits({0})}, {"frame", Bits({0, 1})}, {"help", Bits({0})}, {"italic", Bits({0, 1})}, {"key", Bits({1})},
+	{"file-plus", Bits({0})}, {"file-ytt", Bits({0})}, {"frame", Bits({0, 1})}, {"help", Bits({0})}, {"italic", Bits({0, 1})}, {"key", Bits({1})},
 	{"keyboard", Bits({1, 2, 3, 4, 5, 6, 7})}, {"language", Bits({1, 2})},
 	{"layout-sidebar-right-collapse", Bits({0})}, {"layout-sidebar-right-expand", Bits({0})},
 	{"letter-case", Bits({2, 3})}, {"lock", Bits({1})}, {"magnet", Bits({1, 2})}, {"map-pin", Bits({0})},

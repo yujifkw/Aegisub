@@ -75,3 +75,12 @@ TEST(tensho_icons, duotone_paints_only_the_secondary_paths) {
 TEST(tensho_icons, duotone_covers_the_most_used_icons) {
 	EXPECT_GE(sizeof(icons::kDuo) / sizeof(icons::kDuo[0]), 40u);
 }
+
+// 2.15: botão YTT da coluna de ferramentas visuais
+TEST(tensho_icons, ytt_export_button_has_its_icon) {
+	auto const *e = icons::Lookup("tensho/ytt/export");
+	ASSERT_NE(nullptr, e);
+	EXPECT_STREQ("file-ytt", e->icon);
+	EXPECT_NE(nullptr, icons::BodyOf("file-ytt"));
+	EXPECT_NE(0u, icons::SecondaryMask("file-ytt"));
+}

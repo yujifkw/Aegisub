@@ -94,7 +94,7 @@ struct tensho_ytt_export final : public Command {
 	CMD_NAME("tensho/ytt/export")
 	STR_MENU("Export YTT (YTSubConverter)...")
 	STR_DISP("Export YTT (YTSubConverter)")
-	STR_HELP("Opens the YTSubConverter options and saves the .ytt next to the .ass file, with the same name")
+	STR_HELP("Export YTT (YTSubConverter)")
 	CMD_TYPE(COMMAND_VALIDATE)
 
 	bool Validate(const agi::Context *c) override { return tensho::yttexport::CanExport(c); }

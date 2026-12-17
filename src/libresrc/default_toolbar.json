@@ -78,6 +78,7 @@
         "video/tool/vector_clip",
         "",
         "tensho/video/dimensions",
+        "tensho/ytt/export",
         "help/video"
     ]
 }

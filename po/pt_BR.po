@@ -7928,9 +7928,6 @@ msgstr "Exportar YTT (YTSubConverter)..."
 msgid "Export YTT (YTSubConverter)"
 msgstr "Exportar YTT (YTSubConverter)"
 
-msgid "Opens the YTSubConverter options and saves the .ytt next to the .ass file, with the same name"
-msgstr "Abre as opções do YTSubConverter e grava o .ytt ao lado do .ass, com o mesmo nome"
-
 msgid "The subtitles need to be saved as an .ass file first, because the .ytt is created next to it. Save now?"
 msgstr "As legendas precisam ser salvas como .ass antes, pois o .ytt é criado ao lado dele. Salvar agora?"
 
