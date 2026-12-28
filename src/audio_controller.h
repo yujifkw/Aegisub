@@ -68,6 +68,10 @@ class AudioController final : public wxEvtHandler, private agi::signal::Connecti
 	agi::signal::Signal<> AnnounceAudioPlayerOpened;
 
 	/// The audio output object
+	/// Tensho: áudio esticado que o player lê quando a velocidade não é 1x (precisa viver mais que o player)
+	std::unique_ptr<agi::AudioProvider> stretched;
+	double speed = 1.0;
+
 	std::unique_ptr<AudioPlayer> player;
 
 	/// The current timing mode, if any; owned by the audio controller
@@ -122,6 +126,10 @@ class AudioController final : public wxEvtHandler, private agi::signal::Connecti
 	/// @return The index of the first sample that is wholly inside the millisecond
 	int64_t SamplesFromMilliseconds(int64_t ms) const;
 
+	/// Tensho: amostra do áudio original <-> amostra do áudio que o player lê (esticado pela velocidade)
+	int64_t ToPlayer(int64_t samples) const;
+	int64_t FromPlayer(int64_t samples) const;
+
 	/// Get the duration of the currently open audio in milliseconds, or 0 if none
 	/// @return Duration in milliseconds
 	int GetDuration() const;
@@ -165,6 +173,10 @@ public:
 	/// @brief Determine whether playback is ongoing
 	/// @return True if audio is being played back
 	bool IsPlaying();
+
+	/// Tensho: velocidade de reprodução (1 = normal), sem mudar o tom. Para o que estiver tocando.
+	void SetSpeed(double new_speed);
+	double GetSpeed() const { return speed; }
 
 	/// @brief Get the current playback position
 	/// @return Approximate current time in milliseconds being heard by the user

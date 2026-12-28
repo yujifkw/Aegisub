@@ -70,6 +70,25 @@ void Run() {
 		migrations.emplace_back("2.12-grid-colours");
 	}
 
+	// 0.6.0: padrões do vídeo fictício
+	if (!done("0.6-dummy")) {
+		DummyOptions o;
+		o.width = static_cast<int>(OPT_GET("Video/Dummy/Last/Width")->GetInt());
+		o.height = static_cast<int>(OPT_GET("Video/Dummy/Last/Height")->GetInt());
+		o.length = static_cast<int>(OPT_GET("Video/Dummy/Last/Length")->GetInt());
+		o.pattern = OPT_GET("Video/Dummy/Pattern")->GetBool();
+		o.blue = OPT_GET("Colour/Video Dummy/Last Colour")->GetColor() == agi::Color("rgb(47, 163, 254)");
+		bool was_blue = o.blue;
+		if (ApplyEditionDummy(o)) {
+			OPT_SET("Video/Dummy/Last/Width")->SetInt(o.width);
+			OPT_SET("Video/Dummy/Last/Height")->SetInt(o.height);
+			OPT_SET("Video/Dummy/Last/Length")->SetInt(o.length);
+			OPT_SET("Video/Dummy/Pattern")->SetBool(o.pattern);
+			if (was_blue) OPT_SET("Colour/Video Dummy/Last Colour")->SetColor(agi::Color("rgb(54, 54, 54)"));
+		}
+		migrations.emplace_back("0.6-dummy");
+	}
+
 	OPT_SET("Tensho/Config Migrations")->SetListString(std::move(migrations));
 }
 

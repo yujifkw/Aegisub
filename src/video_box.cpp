@@ -44,6 +44,7 @@
 #ifdef _WIN32
 #include "tensho/side_selector.h" // Tensho Edition
 #include "tensho/skin.h"
+#include "tensho/speed_button.h"
 #include "tensho/theme.h"
 #include "tensho/ui_mode.h"
 #endif
@@ -94,6 +95,7 @@ VideoBox::VideoBox(wxWindow *parent, bool isDetached, agi::Context *context)
 #ifdef _WIN32
 	// Tensho Edition: seletor Aegisub | YouTube (o preview do YouTube ocupa o lugar do vídeo)
 	videoBottomSizer->Add(tensho::CreateSideSelector(this, context, videoDisplay), wxSizerFlags(0).Center().Border(wxLEFT));
+	videoBottomSizer->Add(tensho::CreateSpeedButton(this, context), wxSizerFlags(0).Center().Border(wxLEFT));
 #endif
 	wxWindow *position_item = VideoPosition, *subs_pos_item = VideoSubsPos;
 #ifdef _WIN32

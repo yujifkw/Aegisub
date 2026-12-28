@@ -433,8 +433,13 @@ private:
 		auto reply = [this, id, alpha](agi::Color c) {
 			Post("{\"type\":\"color\",\"id\":" + std::to_string(id) + ",\"value\":" + json::quote(c.GetHexFormatted(alpha)) + "}");
 		};
-		GetColorFromUser(this, col, alpha, reply);
-		FocusWeb();
+		// fora do evento do WebView2: com o seletor aberto (modal) dentro dele, a página não conseguiria responder
+		// e a prévia não acompanharia a cor
+		CallAfter([this, flag = alive, col, alpha, reply] {
+			if (!*flag || done) return;
+			GetColorFromUser(this, col, alpha, reply);
+			if (*flag) FocusWeb();
+		});
 	}
 
 	void OnMessage(std::string const& msg) {

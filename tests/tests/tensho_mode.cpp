@@ -9,7 +9,7 @@ using namespace tensho;
 
 TEST(tensho_mode, focus_keeps_the_essentials) {
 	for (const char *c : {"subtitle/open", "subtitle/save", "video/play", "audio/play/selection", "audio/commit", "time/shift",
-	                      "tool/translation_assistant", "edit/undo", "app/exit", "audio/karaoke"}) {
+	                      "tool/translation_assistant", "edit/undo", "app/exit", "audio/karaoke", "video/open/dummy"}) {
 		EXPECT_FALSE(mode::FocusHidesToolbarButton(c)) << c;
 		EXPECT_FALSE(mode::FocusHidesMenuCommand(c)) << c;
 	}

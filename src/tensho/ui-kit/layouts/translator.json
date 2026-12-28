@@ -1,3 +1,46 @@
 {
-  "auto": true
+  "tabs": [
+    {
+      "id": "translate",
+      "label": { "pt": "Traduzir", "en": "Translate" },
+      "apply": { "pt": "Aplicar", "en": "Apply" }
+    },
+    {
+      "id": "review",
+      "label": { "pt": "Revisar", "en": "Review" },
+      "apply": { "pt": "Revisar", "en": "Review" }
+    }
+  ],
+  "remember": "rem_trad",
+  "sections": [
+    {
+      "tab": "translate",
+      "title": { "pt": "Tradução", "en": "Translation" },
+      "rows": [
+        { "name": "idioma_alvo", "label": { "pt": "Traduzir para", "en": "Translate to" } }
+      ]
+    },
+    {
+      "tab": "review",
+      "title": { "pt": "Gramática", "en": "Grammar" },
+      "rows": [
+        { "name": "rev_grammar", "label": { "pt": "Corrigir gramática e acentuação", "en": "Fix grammar and accents" } },
+        { "name": "rev_idioma", "label": { "pt": "Idioma do texto", "en": "Text language" } }
+      ]
+    },
+    {
+      "tab": "review",
+      "title": { "pt": "Maiúsculas e minúsculas", "en": "Letter case" },
+      "rows": [
+        { "name": "rev_caixa", "label": { "pt": "Letras", "en": "Letters" }, "ui": "select" }
+      ]
+    },
+    {
+      "title": { "pt": "IA", "en": "AI" },
+      "rows": [
+        { "name": "estilo", "label": { "pt": "Contexto/estilo", "en": "Context/style" } },
+        { "name": "gem_key", "label": { "pt": "Chave Gemini própria", "en": "Your own Gemini key" } }
+      ]
+    }
+  ]
 }

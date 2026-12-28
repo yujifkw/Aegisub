@@ -939,6 +939,7 @@ public:
 		SetBackgroundStyle(wxBG_STYLE_PAINT);
 		header = new Header(this);
 		list = new SideList(this);
+		OPT_SET(kSettingsOpenOpt)->SetBool(false);   // as Configurações só abrem no clique, nunca junto com o painel
 		settings = new SettingsBox(this);
 		license = settings->license;
 		list->focus_fallback = ctx->subsGrid;
@@ -1280,8 +1281,12 @@ void Create(agi::Context *context, wxWindow *parent, wxSizer *root) {
 bool IsVisible(agi::Context *context) { return OptBool(kVisibleOpt, true) && PanelOf(context); }
 bool IsCollapsed(agi::Context *) { return OptBool(kCollapsedOpt, false); }
 
-void ToggleVisible(agi::Context *) { OPT_SET(kVisibleOpt)->SetBool(!OptBool(kVisibleOpt, true)); }
+void ToggleVisible(agi::Context *) {
+	OPT_SET(kSettingsOpenOpt)->SetBool(false);   // o painel volta mostrando as ferramentas, não as Configurações
+	OPT_SET(kVisibleOpt)->SetBool(!OptBool(kVisibleOpt, true));
+}
 void ToggleCollapsed(agi::Context *) {
+	OPT_SET(kSettingsOpenOpt)->SetBool(false);
 	// recolher com o painel escondido o mostra
 	if (!OptBool(kVisibleOpt, true)) OPT_SET(kVisibleOpt)->SetBool(true);
 	OPT_SET(kCollapsedOpt)->SetBool(!OptBool(kCollapsedOpt, false));

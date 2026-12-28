@@ -52,4 +52,20 @@ inline bool ApplyEditionAudio(AudioOptions &o) {
 	return changed;
 }
 
+/// 0.6.0: vídeo fictício do Edition (1080p, xadrez cinza, 5 minutos). A janela guarda o último uso, então quem já abriu o
+/// programa tem os padrões antigos salvos: troca só o que ainda está neles.
+struct DummyOptions {
+	int width = 1280, height = 720, length = 40000;
+	bool blue = true;       ///< a cor ainda é a azul de fábrica
+	bool pattern = false;
+};
+
+inline bool ApplyEditionDummy(DummyOptions &o) {
+	bool changed = false;
+	if (o.width == 1280 && o.height == 720) { o.width = 1920; o.height = 1080; changed = true; }
+	if (o.length == 40000) { o.length = 7193; changed = true; }
+	if (o.blue) { o.blue = false; o.pattern = true; changed = true; }
+	return changed;
+}
+
 }

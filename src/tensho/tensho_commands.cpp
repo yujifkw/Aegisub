@@ -8,6 +8,7 @@
 #include "preview_panel.h"
 #include "proxy_copy.h"
 #include "sidebar.h"
+#include "speed_button.h"
 #include "ui_mode.h"
 #include "ytt_export.h"
 
@@ -15,6 +16,9 @@
 
 #include "include/aegisub/context.h"
 #include "project.h"
+#include "video_controller.h"
+
+#include <cmath>
 
 namespace cmd {
 
@@ -99,6 +103,16 @@ struct tensho_ytt_export final : public Command {
 
 	bool Validate(const agi::Context *c) override { return tensho::yttexport::CanExport(c); }
 	void operator()(agi::Context *c) override { tensho::yttexport::Export(c); }
+};
+
+/// tensho/youtube/captions: gerenciador das legendas dos canais do YouTube conectados (0.6.0).
+struct tensho_youtube_captions final : public Command {
+	CMD_NAME("tensho/youtube/captions")
+	STR_MENU("YouTube subtitles...")
+	STR_DISP("YouTube subtitles")
+	STR_HELP("Send and manage the subtitles of your YouTube channels")
+
+	void operator()(agi::Context *c) override { tensho::yttexport::OpenYouTube(c); }
 };
 
 struct tensho_sidebar_toggle final : public Command {
@@ -186,6 +200,41 @@ struct tensho_video_zoom_fit final : public Command {
 	void operator()(agi::Context *c) override { tensho::dimensions::FitToWindow(c); }
 };
 
+/// tensho/speed/<N>: velocidade de reprodução em N % (25..200).
+struct tensho_speed final : public Command {
+	explicit tensho_speed(int percent) : percent(percent), id("tensho/speed/" + std::to_string(percent)) { }
+	const char *name() const override { return id.c_str(); }
+	wxString StrMenu(const agi::Context *) const override { return wxString::Format("%gx", percent / 100.0); }
+	wxString StrDisplay(const agi::Context *) const override { return wxString::Format(_("Playback speed: %gx"), percent / 100.0); }
+	wxString StrHelp() const override { return _("Playback speed of the video, the audio and the YouTube preview"); }
+	int Type() const override { return COMMAND_RADIO; }
+
+	bool IsActive(const agi::Context *c) override { return std::lround(c->videoController->GetSpeed() * 100) == percent; }
+	void operator()(agi::Context *c) override { c->videoController->SetSpeed(percent / 100.0); }
+
+private:
+	int percent;
+	std::string id;
+};
+
+/// tensho/speed/slower e faster: a velocidade vizinha.
+struct tensho_speed_step final : public Command {
+	explicit tensho_speed_step(int dir) : dir(dir) { }
+	const char *name() const override { return dir < 0 ? "tensho/speed/slower" : "tensho/speed/faster"; }
+	wxString StrMenu(const agi::Context *) const override { return dir < 0 ? _("Slower") : _("Faster"); }
+	wxString StrDisplay(const agi::Context *) const override { return dir < 0 ? _("Slower playback") : _("Faster playback"); }
+	wxString StrHelp() const override { return _("Playback speed of the video, the audio and the YouTube preview"); }
+	CMD_TYPE(COMMAND_NORMAL)
+
+	void operator()(agi::Context *c) override {
+		int now = static_cast<int>(std::lround(c->videoController->GetSpeed() * 100));
+		c->videoController->SetSpeed(tensho::NextSpeed(now, dir) / 100.0);
+	}
+
+private:
+	int dir;
+};
+
 /// tensho/favorite/1..9: executa a N-esima favorita (Tensho/Favorites), a mesma que o painel lateral mostra com "Alt N".
 struct tensho_favorite final : public Command {
 	explicit tensho_favorite(int n) : n(n), id("tensho/favorite/" + std::to_string(n)) { }
@@ -210,6 +259,7 @@ void init_tensho() {
 	reg(std::make_unique<tensho_ui_mode>());
 	reg(std::make_unique<tensho_palette>());
 	reg(std::make_unique<tensho_ytt_export>());
+	reg(std::make_unique<tensho_youtube_captions>());
 	reg(std::make_unique<tensho_sidebar_toggle>());
 	reg(std::make_unique<tensho_sidebar_collapse>());
 	reg(std::make_unique<tensho_video_proxy>());
@@ -217,6 +267,9 @@ void init_tensho() {
 	reg(std::make_unique<tensho_video_dimensions>());
 	for (int pct : {25, 50, 75, 100, 125, 150}) reg(std::make_unique<tensho_video_zoom>(pct));
 	reg(std::make_unique<tensho_video_zoom_fit>());
+	for (int pct : tensho::kSpeeds) reg(std::make_unique<tensho_speed>(pct));
+	reg(std::make_unique<tensho_speed_step>(-1));
+	reg(std::make_unique<tensho_speed_step>(1));
 	for (int n = 1; n <= 9; ++n) reg(std::make_unique<tensho_favorite>(n));
 }
 

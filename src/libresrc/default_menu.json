@@ -80,6 +80,19 @@
         { "command" : "time/continuous/start" },
         { "command" : "time/continuous/end" }
     ],
+    "main/video/speed" : [
+        { "command" : "tensho/speed/25" },
+        { "command" : "tensho/speed/50" },
+        { "command" : "tensho/speed/75" },
+        { "command" : "tensho/speed/100" },
+        { "command" : "tensho/speed/125" },
+        { "command" : "tensho/speed/150" },
+        { "command" : "tensho/speed/175" },
+        { "command" : "tensho/speed/200" },
+        {},
+        { "command" : "tensho/speed/slower" },
+        { "command" : "tensho/speed/faster" }
+    ],
     "main/video" : [
         { "command" : "video/open" },
         { "command" : "video/close" },
@@ -103,6 +116,7 @@
         { "command" : "tensho/preview/toggle" },
         { "command" : "tensho/preview/mode" },
         { "command" : "tensho/preview/detach" },
+        { "submenu" : "main/video/speed", "text" : "Playback speed" },
         { "submenu" : "main/video/set zoom", "text" : "Set &Zoom" },
         { "submenu" : "main/video/override ar", "text" : "Override &AR" },
         { "command" : "video/show_overscan" },

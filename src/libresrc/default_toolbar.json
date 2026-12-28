@@ -79,6 +79,7 @@
         "",
         "tensho/video/dimensions",
         "tensho/ytt/export",
+        "tensho/youtube/captions",
         "help/video"
     ]
 }

@@ -96,5 +96,6 @@
 {"vector-bezier", R"SVG(<path d="M3 15a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -2" /> <path d="M17 15a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -2" /> <path d="M10 7a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -2" /> <path d="M10 8.5a6 6 0 0 0 -5 5.5" /> <path d="M14 8.5a6 6 0 0 1 5 5.5" /> <path d="M10 8l-6 0" /> <path d="M20 8l-6 0" /> <path d="M2 8a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M20 8a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />)SVG"},
 {"wand", R"SVG(<path d="M6 21l15 -15l-3 -3l-15 15l3 3" /> <path d="M15 6l3 3" /> <path d="M9 3a2 2 0 0 0 2 2a2 2 0 0 0 -2 2a2 2 0 0 0 -2 -2a2 2 0 0 0 2 -2" /> <path d="M19 13a2 2 0 0 0 2 2a2 2 0 0 0 -2 2a2 2 0 0 0 -2 -2a2 2 0 0 0 2 -2" />)SVG"},
 {"wave-square", R"SVG(<path d="M3 12h5v8h4v-16h4v8h5" />)SVG"},
+{"youtube-upload", R"SVG(<path d="M12.5 20h-6.5a4 4 0 0 1 -4 -4v-8a4 4 0 0 1 4 -4h12a4 4 0 0 1 4 4v4.5" /> <path d="M10 9l5 3l-5 3z" /> <path d="M19 22v-6" /> <path d="M22 19l-3 -3l-3 3" />)SVG"},
 {"zoom-in", R"SVG(<path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /> <path d="M7 10l6 0" /> <path d="M10 7l0 6" /> <path d="M21 21l-6 -6" />)SVG"},
 {"zoom-out", R"SVG(<path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /> <path d="M7 10l6 0" /> <path d="M21 21l-6 -6" />)SVG"},

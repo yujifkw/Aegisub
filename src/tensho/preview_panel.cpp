@@ -20,6 +20,7 @@
 #include "ass_style.h"
 #include "async_video_provider.h"
 #include "base_grid.h"
+#include "colorspace.h"
 #include "command/command.h"
 #include "frame_main.h"
 #include "include/aegisub/context.h"
@@ -136,6 +137,27 @@ std::string EnvVar(const char *name) {
 	char buf[1024];
 	DWORD n = GetEnvironmentVariableA(name, buf, sizeof(buf));
 	return n > 0 && n < sizeof(buf) ? std::string(buf, n) : std::string();
+}
+
+/// Campos da mensagem "video" para o fundo do vídeo fictício ("?dummy:fps:quadros:largura:altura:r:g:b:padrão"): a cor e, com
+/// o xadrez ligado, a segunda cor e o tamanho do vídeo (casas de 8x8 pixels, como no DummyVideoProvider). Vazio se não for um.
+std::string DummyVideoFields(std::string const& path) {
+	if (!agi::Path::IsDummyPath(path)) return "";
+	int w = 0, h = 0, r = 0, g = 0, b = 0;
+	if (sscanf(path.c_str(), "?dummy:%*[^:]:%*d:%d:%d:%d:%d:%d", &w, &h, &r, &g, &b) != 5) return ",\"color\":\"#000000\"";
+	char out[120];
+	snprintf(out, sizeof(out), ",\"color\":\"#%02x%02x%02x\"", r & 255, g & 255, b & 255);
+	std::string fields = out;
+	if (path.size() > 2 && path.compare(path.size() - 2, 2, ":c") == 0) {
+		unsigned char hue, sat, light, r2, g2, b2;
+		rgb_to_hsl(r, b, g, &hue, &sat, &light);   // mesma conta (e ordem dos canais) do DummyVideoProvider
+		light += 24;
+		if (light < 24) light -= 48;
+		hsl_to_rgb(hue, sat, light, &r2, &b2, &g2);
+		snprintf(out, sizeof(out), ",\"color2\":\"#%02x%02x%02x\",\"w\":%d,\"h\":%d", r2, g2, b2, w, h);
+		fields += out;
+	}
+	return fields;
 }
 
 std::string Num(double v) {
@@ -455,7 +477,9 @@ PreviewPanel::PreviewPanel(agi::Context *context, wxWindow *parent, wxSizer *top
 	connections.push_back(context->videoController->AddSeekListener([this](int) { if (visible) SendTime(false); }));
 	connections.push_back(context->project->AddVideoProviderListener(&PreviewPanel::OnVideoProvider, this));
 	// o fps/timecodes so ficam prontos depois do aviso do provider
-	connections.push_back(context->project->AddTimecodesListener([this](agi::vfr::Framerate const&) { if (visible) { PushFps(); SendTime(true); } }));
+	// (e o nome do arquivo tambem: Project::DoLoadVideo so o grava depois de avisar do provider)
+	connections.push_back(context->project->AddTimecodesListener([this](agi::vfr::Framerate const&) { if (visible) { PushFps(); SyncVideoSource(); SendTime(true); } }));
+	connections.push_back(context->videoController->AddSpeedChangeListener([this](double) { if (visible) { PushSpeed(); SendTime(true); } }));
 	theme_listener = theme::AddListener([this] { ApplyTheme(); });
 
 	mode = ParseMode(OPT_GET("Tensho/Preview/Mode")->GetString());
@@ -557,6 +581,8 @@ void PreviewPanel::SetVisible(bool v) {
 		Place();
 		EnsureWeb();
 		poll_timer.Start(100);
+		// o vídeo pode ter sido trocado com o preview escondido
+		if (page_ready) { PushFps(); PushSpeed(); SyncVideoSource(); }
 		if (dirty || !have_ytt) { commit_stamp = Clock::now(); RequestConvert(); }
 		SendTime(true);
 		if (!EnvVar("TENSHO_PREVIEW_SELFTEST").empty() && !selftest) StartSelfTest();
@@ -826,15 +852,28 @@ void PreviewPanel::ServeVideo(std::string const& path) {
 	Post("{\"type\":\"video\",\"url\":" + json::quote(video_url) + "}");
 }
 
+std::string PreviewPanel::CurrentVideo() const {
+	auto *p = context->project.get();
+	return p && p->VideoProvider() ? p->VideoName().string() : std::string();
+}
+
+/// Manda o vídeo de novo só se ele mudou desde a última vez (reabrir o mesmo arquivo não recarrega a página).
+void PreviewPanel::SyncVideoSource() {
+	if (CurrentVideo() != video_path) PushVideo();
+}
+
+void PreviewPanel::PushSpeed() {
+	Post("{\"type\":\"speed\",\"speed\":" + Num(context->videoController->GetSpeed()) + "}");
+}
+
 void PreviewPanel::PushVideo() {
-	std::string path;
-	if (auto *p = context->project.get(); p && p->VideoProvider() && !agi::Path::IsDummyPath(p->VideoName()))
-		path = p->VideoName().string();
+	std::string path = CurrentVideo();
 	if (path != video_path) { video_path = path; proxy_tried = false; }
-	if (video_path.empty()) {
+	if (video_path.empty() || agi::Path::IsDummyPath(video_path)) {
 		served_path.clear();
 		video_url.clear();
-		Post("{\"type\":\"video\",\"url\":\"\"}");
+		// vídeo fictício: sem arquivo para tocar, mas as legendas aparecem sobre a cor dele, no tempo do Aegisub
+		Post("{\"type\":\"video\",\"url\":\"\"" + DummyVideoFields(video_path) + "}");
 	}
 	else ServeVideo(video_path);
 }
@@ -846,6 +885,7 @@ void PreviewPanel::PushState() {
 	     ",\"viewer\":" + json::quote(OPT_GET("Tensho/Preview/Viewer")->GetString()) +
 	     ",\"controls\":" + (OPT_GET("Tensho/Preview/Controls")->GetBool() ? "true" : "false") + "}");
 	PushFps();
+	PushSpeed();
 	PushVideo();
 	if (have_ytt) {
 		Post("{\"type\":\"ytt\",\"text\":" + json::quote(last_ytt) + ",\"ms\":" + Num(last_ytt_ms) + ",\"warnings\":[]}");
@@ -873,12 +913,10 @@ void PreviewPanel::SendTime(bool force) {
 	Post("{\"type\":\"time\",\"t\":" + Num(t) + ",\"playing\":" + (playing ? "true" : "false") + "}");
 }
 
-void PreviewPanel::OnVideoProvider(AsyncVideoProvider *) {
-	if (!visible) return;
-	proxy_tried = false;
-	PushFps();
+void PreviewPanel::OnVideoProvider(AsyncVideoProvider *p) {
+	// ao abrir, VideoName() ainda é o do vídeo anterior (ou vazio): o aviso dos timecodes, logo depois, manda o certo
+	if (p || !visible) return;
 	PushVideo();
-	SendTime(true);
 }
 
 void PreviewPanel::OnCommit(int type, const AssDialogue *) {
@@ -959,6 +997,7 @@ void PreviewPanel::OnCommand(std::string const& action, double t, int dir) {
 	}
 	else if (action == "toggle") vc->Play();   // Play() já alterna entre tocar e parar
 	else if (action == "pause") vc->Stop();
+	else if (action == "speed") vc->SetSpeed(t);
 	SendTime(true);
 }
 
@@ -1055,6 +1094,8 @@ void PreviewPanel::PollCmdFile() {
 		if (l.rfind("cmd ", 0) == 0) cmd::call(l.substr(4), context);
 		else if (l.rfind("zoom ", 0) == 0) context->videoDisplay->SetWindowZoom(atof(l.c_str() + 5));
 		else if (l.rfind("seek ", 0) == 0) vc->JumpToFrame(atoi(l.c_str() + 5));
+		else if (l.rfind("speed ", 0) == 0) vc->SetSpeed(atof(l.c_str() + 6));
+		else if (l.rfind("video ", 0) == 0) context->project->LoadVideo(agi::fs::path(Widen(l.substr(6))));
 		else if (l.rfind("theme ", 0) == 0) { OPT_SET("Tensho/Theme")->SetString(l.substr(6)); theme::ApplyCurrent(); }
 		else if (l == "showvideo") { if (auto *f = dynamic_cast<FrameMain *>(context->parent)) f->SetDisplayMode(1, -1); }
 		else if (l == "snapshot") Diag("SNAPSHOT " + Snapshot());

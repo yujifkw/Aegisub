@@ -104,6 +104,14 @@
     return { hex: '#' + m[1].toUpperCase(), alpha: hasAlpha && m[2] ? parseInt(m[2], 16) : 0 };
   };
 
+  /** Cor digitada: "#RRGGBB", "RRGGBB", "#RGB" ou, com alfa, "#RRGGBBAA". Sem o alfa, mantém `alpha`. null se não for cor. */
+  H.parseHex = function (text, hasAlpha, alpha) {
+    let t = String(text).trim().replace(/^#/, '');
+    if (/^[0-9a-f]{3}$/i.test(t)) t = t.replace(/./g, '$&$&');
+    if (!/^[0-9a-f]{6}$/i.test(t) && !(hasAlpha && /^[0-9a-f]{8}$/i.test(t))) return null;
+    return { hex: '#' + t.slice(0, 6).toUpperCase(), alpha: t.length === 8 ? parseInt(t.slice(6), 16) : (alpha | 0) };
+  };
+
   H.cssForColor = function (hex, alpha) {
     const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
     return 'rgba(' + r + ',' + g + ',' + b + ',' + (1 - alpha / 255).toFixed(3) + ')';
@@ -739,7 +747,7 @@
       if (f) { previewWaiting.delete(m.id); f(m.data); }
     } else if (m.type === 'color') {
       const f = colorWaiting.get(m.id);
-      if (f) { colorWaiting.delete(m.id); f(m.value); }
+      if (f) f(m.value);   // o seletor manda a cor a cada mudança (e a original no Cancelar): vale até o próximo pedido
     } else if (m.type === 'render_result') {
       if (root.__tensho_loop) root.__tensho_loop.onResult(m);
     } else if (m.type === 'frame_result') {
@@ -843,30 +851,51 @@
   function buildColor(c) {
     const has = !!c.hasAlpha;
     let cur = { hex: H.colorIn(c.value, false).hex, alpha: c.alpha | 0 };
-    const btn = el('button', 'swatch', { type: 'button' });
-    const chip = el('span', 'chip');
+    // duas partes: a amostra abre o seletor de cores; o código é um campo de texto
+    const box = el('div', 'swatch');
+    const chip = el('button', 'chip', { type: 'button', 'aria-label': lang === 'pt' ? 'Abrir o seletor de cores' : 'Open the colour picker' });
     const fill = el('i');
     chip.append(fill);
-    const hex = el('span', 'hex');
-    btn.append(chip, hex);
+    const hex = el('input', 'hex', { type: 'text', spellcheck: 'false', autocomplete: 'off', maxlength: has ? '9' : '7' });
+    box.append(chip, hex);
     const paint = () => {
       fill.style.background = H.cssForColor(cur.hex, has ? cur.alpha : 0);
-      hex.textContent = H.colorOut(cur.hex, cur.alpha, has);
+      hex.value = H.colorOut(cur.hex, cur.alpha, has);
+      hex.classList.remove('bad');
     };
     paint();
-    btn.addEventListener('click', () => {
+    const changed = () => box.dispatchEvent(new Event('change', { bubbles: true }));   // a prévia do gradiente escuta
+    const typed = () => H.parseHex(hex.value, has, cur.alpha);
+    /** Fecha a edição: aceita a cor digitada ou volta à última válida. */
+    const commit = () => { const p = typed(); if (p) cur = p; paint(); };
+    hex.addEventListener('focus', () => hex.select());
+    hex.addEventListener('input', (e) => {
+      e.stopPropagation();
+      const p = typed();
+      hex.classList.toggle('bad', !p);
+      // só com o código completo (6 ou 8 dígitos) a amostra acompanha a digitação; o "#RGB" espera sair do campo
+      if (!p || hex.value.trim().replace(/^#/, '').length < 6) return;
+      cur = p;
+      fill.style.background = H.cssForColor(cur.hex, has ? cur.alpha : 0);
+      changed();
+    });
+    hex.addEventListener('change', (e) => { e.stopPropagation(); commit(); changed(); });
+    hex.addEventListener('blur', commit);
+    chip.addEventListener('click', () => {
+      commit();
       const id = ++colorSeq;
+      colorWaiting.clear();
       colorWaiting.set(id, (v) => {
         if (v == null) return;
         cur = H.colorIn(v, has);
         paint();
-        btn.dispatchEvent(new Event('change', { bubbles: true }));   // a prévia do gradiente escuta
+        changed();
       });
       post({ type: 'pick_color', id, value: H.colorOut(cur.hex, cur.alpha, has), alpha: has });
     });
-    getters.set(c, () => H.colorOut(cur.hex, cur.alpha, has));
-    focusables.push(btn);
-    return btn;
+    getters.set(c, () => { const p = typed(); if (p) cur = p; return H.colorOut(cur.hex, cur.alpha, has); });
+    focusables.push(hex, chip);
+    return box;
   }
 
   /** Dropdown curto como controle segmentado: o indicador desliza por transform. O <input hidden> guarda o valor
@@ -1763,7 +1792,7 @@
         const en = cur.enterIndex();
         if (en >= 0) { e.preventDefault(); submit(en); }
       } else if (e.key === 'Tab') {
-        const all = Array.from(document.querySelectorAll('input:not([type=hidden]), select, textarea, button.btn, button.swatch, button.curve-chip, button.curve-pause, button.lprev-pause, button.seg-opt[tabindex="0"], .curve-handle'))
+        const all = Array.from(document.querySelectorAll('input:not([type=hidden]), select, textarea, button.btn, button.chip, button.curve-chip, button.curve-pause, button.lprev-pause, button.seg-opt[tabindex="0"], .curve-handle'))
           .filter((n) => (n.offsetParent !== null || n instanceof SVGElement || n === document.activeElement) && !n.closest('[hidden]'));
         if (!all.length) return;
         const first = all[0], last = all[all.length - 1];

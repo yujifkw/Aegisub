@@ -105,7 +105,7 @@ private:
 	std::string last_ytt;
 	double last_ytt_ms = 0;
 	bool have_ytt = false;
-	std::string video_path;      ///< vídeo aberto no Aegisub (vazio se nenhum ou dummy)
+	std::string video_path;      ///< vídeo aberto no Aegisub (vazio se nenhum; "?dummy:..." se for o fictício)
 	std::string served_path;     ///< arquivo realmente servido (original ou proxy)
 	std::string video_url;
 	bool proxy_tried = false;
@@ -147,6 +147,9 @@ private:
 	void Post(std::string const& json);
 	void PushState();
 	void PushVideo();
+	void SyncVideoSource();
+	void PushSpeed();
+	std::string CurrentVideo() const;
 	void PushFps();
 	void SendTime(bool force);
 	void RequestConvert();

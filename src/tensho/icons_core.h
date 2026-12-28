@@ -69,6 +69,8 @@ inline const Entry kMap[] = {
 	{"tensho/video/dimensions", "aspect-ratio"},
 	// exportar YTT (2.15)
 	{"tensho/ytt/export", "file-ytt"},
+	// legendas do YouTube (0.6.0)
+	{"tensho/youtube/captions", "youtube-upload"},
 	// editar estilo (2.7)
 	{"tensho/style/edit", "pencil"},
 };
@@ -107,7 +109,7 @@ inline const Duo kDuo[] = {
 	{"rewind-backward-5", Bits({2})}, {"rewind-forward-5", Bits({1})}, {"rotate-clockwise-2", Bits({1, 2, 3, 4, 5})},
 	{"select-all", Bits({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16})}, {"strikethrough", Bits({1})},
 	{"transform", Bits({0, 3})}, {"typography", Bits({0, 1, 2})}, {"underline", Bits({1})},
-	{"vector-bezier", Bits({3, 4, 5, 6})}, {"wand", Bits({1, 2, 3})}, {"zoom-in", Bits({1, 2})}, {"zoom-out", Bits({1})},
+	{"vector-bezier", Bits({3, 4, 5, 6})}, {"wand", Bits({1, 2, 3})}, {"youtube-upload", Bits({0})}, {"zoom-in", Bits({1, 2})}, {"zoom-out", Bits({1})},
 	// 2.7: ícones dos campos da edição, do botão de vínculo do áudio e das linhas do painel
 	{"stack-2", Bits({1, 2})}, {"clock", Bits({1})}, {"flag", Bits({1})}, {"hourglass", Bits({0, 1})}, {"user", Bits({1})},
 	{"pencil", Bits({1})}, {"link", Bits({0})}, {"unlink", Bits({0, 3, 4, 5})},

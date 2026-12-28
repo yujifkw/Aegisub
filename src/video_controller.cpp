@@ -176,9 +176,35 @@ void VideoController::Stop() {
 	}
 }
 
+void VideoController::SetSpeed(double new_speed) {
+	new_speed = mid(.25, new_speed, 2.);
+	if (new_speed == speed) return;
+
+	// tocando: para, troca e continua do mesmo quadro (até o mesmo fim, se era só a linha)
+	bool was_playing = IsPlaying();
+	int end = end_frame;
+	if (was_playing) Stop();
+
+	speed = new_speed;
+	context->audioController->SetSpeed(speed);
+
+	if (was_playing) {
+		start_ms = TimeAtFrame(frame_n);
+		end_frame = end;
+		if (provider && end >= provider->GetFrameCount() - 1)
+			context->audioController->PlayToEnd(start_ms);
+		else
+			context->audioController->PlayRange(TimeRange(start_ms, std::max(start_ms, TimeAtFrame(end))));
+		playback_start_time = std::chrono::steady_clock::now();
+		playback.Start(10);
+	}
+	SpeedChange(speed);
+}
+
 void VideoController::OnPlayTimer(wxTimerEvent &) {
 	using namespace std::chrono;
-	int next_frame = FrameAtTime(start_ms + duration_cast<milliseconds>(steady_clock::now() - playback_start_time).count());
+	double elapsed = duration<double, std::milli>(steady_clock::now() - playback_start_time).count();
+	int next_frame = FrameAtTime(start_ms + static_cast<int>(elapsed * speed)); // Tensho: velocidade do player
 	if (next_frame == frame_n) return;
 
 	if (next_frame >= end_frame)

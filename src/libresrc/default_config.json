@@ -280,7 +280,7 @@
 			}
 		},
 		"Video Dummy" : {
-			"Last Colour" : "rgb(47, 163, 254)"
+			"Last Colour" : "rgb(54, 54, 54)"
 		},
 		"Visual Tools" : {
 			"Highlight Primary" : "rgb(255, 169, 40)",
@@ -674,11 +674,11 @@
 		"Dummy" : {
 			"FPS String" : "24000/1001",
 			"Last" : {
-				"Height" : 720,
-				"Length" : 40000,
-				"Width" : 1280
+				"Height" : 1080,
+				"Length" : 7193,
+				"Width" : 1920
 			},
-			"Pattern" : false
+			"Pattern" : true
 		},
 		"PlayRes Mismatch" : 0,
 		"Last PlayRes Mismatch Choice" : 0,

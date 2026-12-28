@@ -219,6 +219,7 @@ elif host_machine.system() == 'windows'
         'tensho/side_selector.cpp',
         'tensho/skin.cpp',
         'tensho/sidebar.cpp',
+        'tensho/speed_button.cpp',
         'tensho/tensho_commands.cpp',
         'tensho/theme.cpp',
         'tensho/ui_mode.cpp',

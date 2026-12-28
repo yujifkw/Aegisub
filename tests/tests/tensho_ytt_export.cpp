@@ -42,3 +42,8 @@ TEST(tensho_ytt_export, command_line_quoting) {
 	EXPECT_EQ(Arguments(L"C:\\x\\a.ass", true, true), L"--export-ytt \"C:\\x\\a.ass\" --lang pt --theme dark");
 	EXPECT_EQ(Arguments(L"C:\\x\\a.ass", false, false), L"--export-ytt \"C:\\x\\a.ass\" --lang en");
 }
+
+TEST(tensho_ytt_export, youtube_arguments) {
+	EXPECT_EQ(L"--youtube --lang pt --theme dark", tensho::yttexport::YouTubeArguments(L"", true, true));
+	EXPECT_EQ(L"--youtube \"C:\\a b\\x.ass\" --lang en", tensho::yttexport::YouTubeArguments(L"C:\\a b\\x.ass", false, false));
+}

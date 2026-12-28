@@ -34,6 +34,7 @@
 #include "include/aegisub/context.h"
 #include "options.h"
 #include "project.h"
+#include "tensho/time_stretch.h"
 
 #include <libaegisub/audio/provider.h>
 
@@ -73,7 +74,7 @@ void AudioController::OnPlaybackTimer(wxTimerEvent &)
 	}
 	else
 	{
-		AnnouncePlaybackPosition(MillisecondsFromSamples(pos));
+		AnnouncePlaybackPosition(MillisecondsFromSamples(FromPlayer(pos)));
 	}
 }
 
@@ -96,10 +97,13 @@ void AudioController::OnAudioPlayerChanged()
 
 	Stop();
 	player.reset();
+	stretched.reset();
+	if (speed != 1.0 && tensho::StretchAudioProvider::Supports(provider))
+		stretched = std::make_unique<tensho::StretchAudioProvider>(provider, speed);
 
 	try
 	{
-		player = AudioPlayerFactory::GetAudioPlayer(provider, context->parent);
+		player = AudioPlayerFactory::GetAudioPlayer(stretched ? stretched.get() : provider, context->parent);
 	}
 	catch (...)
 	{
@@ -114,6 +118,7 @@ void AudioController::OnAudioProvider(agi::AudioProvider *new_provider)
 	provider = new_provider;
 	Stop();
 	player.reset();
+	stretched.reset();
 	OnAudioPlayerChanged();
 }
 
@@ -131,14 +136,14 @@ void AudioController::SetTimingController(std::unique_ptr<AudioTimingController>
 void AudioController::OnTimingControllerUpdatedPrimaryRange()
 {
 	if (playback_mode == PM_PrimaryRange)
-		player->SetEndPosition(SamplesFromMilliseconds(timing_controller->GetPrimaryPlaybackRange().end()));
+		player->SetEndPosition(ToPlayer(SamplesFromMilliseconds(timing_controller->GetPrimaryPlaybackRange().end())));
 }
 
 void AudioController::PlayRange(const TimeRange &range)
 {
 	if (!player) return;
 
-	player->Play(SamplesFromMilliseconds(range.begin()), SamplesFromMilliseconds(range.length()));
+	player->Play(ToPlayer(SamplesFromMilliseconds(range.begin())), ToPlayer(SamplesFromMilliseconds(range.length())));
 	playback_mode = PM_Range;
 	playback_timer.Start(20);
 
@@ -164,7 +169,7 @@ void AudioController::PlayToEnd(int start_ms)
 	if (!player) return;
 
 	int64_t start_sample = SamplesFromMilliseconds(start_ms);
-	player->Play(start_sample, provider->GetNumSamples()-start_sample);
+	player->Play(ToPlayer(start_sample), ToPlayer(provider->GetNumSamples()-start_sample));
 	playback_mode = PM_ToEnd;
 	playback_timer.Start(20);
 
@@ -191,7 +196,7 @@ int AudioController::GetPlaybackPosition()
 {
 	if (!IsPlaying()) return 0;
 
-	return MillisecondsFromSamples(player->GetCurrentPosition());
+	return MillisecondsFromSamples(FromPlayer(player->GetCurrentPosition()));
 }
 
 int AudioController::GetDuration() const
@@ -212,6 +217,23 @@ void AudioController::SetVolume(double volume)
 {
 	if (!player) return;
 	player->SetVolume(volume);
+}
+
+void AudioController::SetSpeed(double new_speed)
+{
+	if (new_speed == speed) return;
+	speed = new_speed;
+	OnAudioPlayerChanged();
+}
+
+int64_t AudioController::ToPlayer(int64_t samples) const
+{
+	return stretched ? static_cast<int64_t>(samples / speed) : samples;
+}
+
+int64_t AudioController::FromPlayer(int64_t samples) const
+{
+	return stretched ? static_cast<int64_t>(samples * speed) : samples;
 }
 
 int64_t AudioController::SamplesFromMilliseconds(int64_t ms) const

@@ -100,6 +100,39 @@ void ShowResult(agi::Context *c, Reply const& r) {
 	dlg.SetYesNoLabels(_("Open folder"), _("Close"));
 	if (dlg.ShowModal() == wxID_YES) OpenFolder(Wide(r.path));
 }
+
+/// O .ass aberto, se ele já existe em disco; vazio se não.
+std::filesystem::path AssOnDisk(agi::Context *c) {
+	auto &subs = *c->subsController;
+	std::filesystem::path ass = subs.CanSave() ? std::filesystem::path(subs.Filename()) : std::filesystem::path();
+	auto ext = ass.extension().wstring();
+	std::transform(ext.begin(), ext.end(), ext.begin(), ::towlower);
+	return ext == L".ass" ? ass : std::filesystem::path();
+}
+}
+
+void OpenYouTube(agi::Context *c) {
+	// a janela lê o arquivo do disco: grava antes o que está na memória (sem .ass salvo, ela abre só para gerenciar)
+	std::filesystem::path ass = AssOnDisk(c);
+	if (!ass.empty() && c->subsController->IsModified()) {
+		try { c->subsController->Save(c->subsController->Filename()); }
+		catch (agi::Exception const& e) {
+			wxMessageBox(to_wx(e.GetMessage()), _("Error"), wxOK | wxICON_ERROR, c->parent);
+			return;
+		}
+	}
+	std::filesystem::path exe = CompanionExePath();
+	std::wstring cmd = L"\"" + exe.wstring() + L"\" " + YouTubeArguments(ass.wstring(), Portuguese(), theme::IsDark());
+	STARTUPINFOW si{};
+	si.cb = sizeof(si);
+	PROCESS_INFORMATION pi{};
+	if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+		wxMessageBox(_("Could not open the YouTube subtitles window:") + "\n" + wxString(exe.wstring()), _("Error"), wxOK | wxICON_ERROR, c->parent);
+		return;
+	}
+	AllowSetForegroundWindow(ASFW_ANY);   // a janela já aberta (outro processo) também pode vir para a frente
+	CloseHandle(pi.hProcess);
+	CloseHandle(pi.hThread);
 }
 
 bool CanExport(agi::Context const *) { return !running.load(); }

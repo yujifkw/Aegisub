@@ -92,4 +92,13 @@ inline std::wstring Arguments(std::wstring const& ass_path, bool portuguese, boo
 	return a;
 }
 
+/// Janela "Legendas do YouTube"; `ass_path` vazio abre sem legenda atual.
+inline std::wstring YouTubeArguments(std::wstring const& ass_path, bool portuguese, bool dark) {
+	std::wstring a = L"--youtube";
+	if (!ass_path.empty()) a += L" " + Quote(ass_path);
+	a += portuguese ? L" --lang pt" : L" --lang en";
+	if (dark) a += L" --theme dark";
+	return a;
+}
+
 }

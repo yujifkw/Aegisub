@@ -64,6 +64,10 @@ class VideoController final : public wxEvtHandler {
 	/// Aspect ratio was changed (type, value)
 	agi::signal::Signal<AspectRatio, double> ARChange;
 
+	/// Tensho: a velocidade de reprodução mudou
+	agi::signal::Signal<double> SpeedChange;
+	double speed = 1.0;
+
 	agi::Context *context;
 
 	/// The video provider owned by the threaded frame source, or nullptr if no
@@ -160,8 +164,13 @@ public:
 	/// Stop playing
 	void Stop();
 
+	/// Tensho: velocidade de reprodução do vídeo e do áudio (0.25 a 2); tocando, continua de onde está
+	void SetSpeed(double new_speed);
+	double GetSpeed() const { return speed; }
+
 	DEFINE_SIGNAL_ADDERS(Seek, AddSeekListener)
 	DEFINE_SIGNAL_ADDERS(ARChange, AddARChangeListener)
+	DEFINE_SIGNAL_ADDERS(SpeedChange, AddSpeedChangeListener)
 
 	int TimeAtFrame(int frame, agi::vfr::Time type = agi::vfr::EXACT) const;
 	int FrameAtTime(int time, agi::vfr::Time type = agi::vfr::EXACT) const;

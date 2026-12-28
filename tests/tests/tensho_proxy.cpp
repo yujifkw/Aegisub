@@ -91,3 +91,18 @@ TEST(tensho_migrate, audio_defaults_2_7) {
 	EXPECT_FALSE(tensho::migrate::ApplyEditionAudio(tall));
 	EXPECT_EQ(tall.display_height, 320);
 }
+
+TEST(tensho_migrate, dummy_defaults_0_6) {
+	tensho::migrate::DummyOptions o;
+	EXPECT_TRUE(tensho::migrate::ApplyEditionDummy(o));
+	EXPECT_EQ(1920, o.width);
+	EXPECT_EQ(1080, o.height);
+	EXPECT_EQ(7193, o.length);
+	EXPECT_TRUE(o.pattern);
+	EXPECT_FALSE(tensho::migrate::ApplyEditionDummy(o));
+
+	tensho::migrate::DummyOptions mine;   // escolhido pelo usuário: fica
+	mine.width = 1080; mine.height = 1920; mine.length = 5000; mine.blue = false;
+	EXPECT_FALSE(tensho::migrate::ApplyEditionDummy(mine));
+	EXPECT_FALSE(mine.pattern);
+}

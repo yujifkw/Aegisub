@@ -68,8 +68,8 @@ if ($exactGitTag -match $semVerMatch) {
   $gitVersionString = $joinedVersion + @("-$($Matches[4])",'')[!$Matches[4]]
   $version['INSTALLER_VERSION'] = $joinedVersion
 } else {
-  foreach ($rev in (git -C $repositoryRootPath rev-list --tags 2>$null)) {
-    $tag = git -C $repositoryRootPath describe --exact-match --tags $rev 2>$null
+  # Tensho Edition: le a lista de tags; um git describe por commit levava dezenas de minutos sem tag semver no fork
+  foreach ($tag in (git -C $repositoryRootPath tag --sort=-creatordate 2>$null)) {
     if ($tag -match $semVerMatch) {#
       $version['TAGGED_RELEASE'] = $false
       $version['RESOURCE_BASE_VERSION'] = $Matches[1..3]

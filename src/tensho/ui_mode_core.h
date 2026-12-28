@@ -26,7 +26,7 @@ inline constexpr std::string_view kFocusHiddenMenu[] = {
 	// Sincronização
 	"tool/time/postprocess", "tool/time/kanji", "time/snap/scene",
 	// Vídeo
-	"video/open/dummy", "video/details", "timecode/open", "timecode/save", "timecode/close",
+	"video/details", "timecode/open", "timecode/save", "timecode/close",
 	"keyframe/open", "keyframe/save", "keyframe/close", "video/show_overscan", "video/reset_pan",
 	// Áudio
 	"audio/open/blank", "audio/open/noise",

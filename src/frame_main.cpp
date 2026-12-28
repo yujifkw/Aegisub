@@ -70,6 +70,13 @@
 
 #include <libaegisub/dispatch.h>
 #include <libaegisub/log.h>
+#include <libaegisub/path.h>
+
+#include "tensho/json_lite.h"
+#include "tensho/title_core.h"
+
+#include <fstream>
+#include <iterator>
 
 #include <wx/dnd.h>
 #include <wx/msgdlg.h>
@@ -249,7 +256,8 @@ void FrameMain::InitContents() {
 }
 
 void FrameMain::SetDisplayMode(int video, int audio) {
-	if (!IsShownOnScreen()) return;
+	// fechando a janela: OnCloseWindow já soltou os diálogos e o fechamento do vídeo/áudio ainda chama isto
+	if (!context->dialog || !IsShownOnScreen()) return;
 
 	bool sv = false, sa = false;
 
@@ -283,13 +291,29 @@ void FrameMain::SetDisplayMode(int video, int audio) {
 	if (didFreeze) Thaw();
 }
 
+/// Tensho Edition: nome do programa com a versão do Edition, que o instalador grava em tensho-edition.json (a do
+/// Aegisub é outra e fica em Sobre). Lida uma vez.
+static wxString const& EditionName() {
+	static const wxString name = [] {
+		std::ifstream in(config::path->Decode("?data/tensho-edition.json"), std::ios::binary);
+		std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		tensho::json::Object o;
+		std::string version;
+		if (tensho::json::parse_object(text, o))
+			if (auto it = o.find("version"); it != o.end()) version = it->second.str;
+		return wxString::FromUTF8(tensho::title::AppName(version));
+	}();
+	return name;
+}
+
 void FrameMain::UpdateTitle() {
 	wxString newTitle;
 	if (context->subsController->IsModified()) newTitle << "* ";
-	newTitle << context->subsController->Filename().filename().wstring();
+	// Tensho Edition: nome do projeto sem a extensão
+	newTitle << context->subsController->Filename().stem().wstring();
 
 #ifndef __WXMAC__
-	newTitle << " - Aegisub Tensho Edition " << GetAegisubShortVersionString();
+	newTitle << " - " << EditionName();
 #endif
 
 #if defined(__WXMAC__)

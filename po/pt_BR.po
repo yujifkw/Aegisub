@@ -7939,3 +7939,41 @@ msgstr "YTT salvo em:"
 
 msgid "Open folder"
 msgstr "Abrir pasta"
+
+# Tensho Edition: 0.6.0 (velocidade, legendas do YouTube)
+msgid "Playback speed"
+msgstr "Velocidade"
+
+#, c-format
+msgid "Playback speed: %gx"
+msgstr "Velocidade: %gx"
+
+msgid "Playback speed of the video, the audio and the YouTube preview"
+msgstr "Velocidade do vídeo, do áudio e do preview do YouTube"
+
+msgid "Playback speed (video, audio and YouTube preview). Scroll to change, middle click for 1x."
+msgstr "Velocidade (vídeo, áudio e preview do YouTube). Role para mudar, clique do meio volta a 1x."
+
+msgid "Slower"
+msgstr "Mais lento"
+
+msgid "Faster"
+msgstr "Mais rápido"
+
+msgid "Slower playback"
+msgstr "Diminuir a velocidade"
+
+msgid "Faster playback"
+msgstr "Aumentar a velocidade"
+
+msgid "YouTube subtitles..."
+msgstr "Legendas do YouTube..."
+
+msgid "YouTube subtitles"
+msgstr "Legendas do YouTube"
+
+msgid "Send and manage the subtitles of your YouTube channels"
+msgstr "Envia e gerencia as legendas dos seus canais do YouTube"
+
+msgid "Could not open the YouTube subtitles window:"
+msgstr "Não foi possível abrir a janela Legendas do YouTube:"
