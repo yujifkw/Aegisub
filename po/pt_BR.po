@@ -7977,3 +7977,58 @@ msgstr "Envia e gerencia as legendas dos seus canais do YouTube"
 
 msgid "Could not open the YouTube subtitles window:"
 msgstr "Não foi possível abrir a janela Legendas do YouTube:"
+
+#, c-format
+msgid "Downloading %d%%"
+msgstr "Baixando %d%%"
+
+msgid "Restart to update"
+msgstr "Reiniciar e atualizar"
+
+#, c-format
+msgid "Update to v%s"
+msgstr "Atualizar para v%s"
+
+msgid "You can keep working while the update downloads."
+msgstr "Você pode continuar trabalhando enquanto a atualização baixa."
+
+msgid "The update was downloaded. Click to restart Aegisub and install it."
+msgstr "A atualização foi baixada. Clique para reiniciar o Aegisub e instalar."
+
+msgid "There is a new version of Aegisub Tensho Edition"
+msgstr "Há uma versão nova do Aegisub Tensho Edition"
+
+msgid "The download runs while you work. When it is done, the button changes to Restart to update, and nothing is installed until you click it. Your settings, automations and projects are kept."
+msgstr "O download acontece enquanto você trabalha. No fim, o botão vira Reiniciar e atualizar, e nada é instalado até você clicar nele. Suas configurações, automações e projetos são mantidos."
+
+msgid "Only the automation scripts changed: Aegisub does not need to close."
+msgstr "Só os scripts de automação mudaram: não é preciso fechar o Aegisub."
+
+msgid "This version has to be installed by hand, from the releases page."
+msgstr "Esta versão precisa ser instalada à mão, pela página de releases."
+
+#, c-format
+msgid "Aegisub Tensho Edition %s is available"
+msgstr "Aegisub Tensho Edition %s disponível"
+
+msgid "Update"
+msgstr "Atualizar"
+
+msgid "Open the page"
+msgstr "Abrir a página"
+
+msgid "Could not download the update:"
+msgstr "Não foi possível baixar a atualização:"
+
+#, c-format
+msgid "Automation scripts updated to %s."
+msgstr "Scripts de automação atualizados para %s."
+
+msgid "The update is ready to install"
+msgstr "A atualização está pronta para instalar"
+
+msgid "Aegisub closes, installs the new version and opens again with the same subtitles. If there are unsaved changes, it asks you to save first."
+msgstr "O Aegisub fecha, instala a versão nova e abre de novo com a mesma legenda. Se houver mudanças não salvas, ele pergunta antes se você quer salvar."
+
+msgid "Close the other Aegisub Tensho Edition windows first, then click the button again."
+msgstr "Feche antes as outras janelas do Aegisub Tensho Edition e clique no botão de novo."

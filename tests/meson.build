@@ -53,6 +53,7 @@ tests_src = [
     'tests/tensho_theme.cpp',
     'tests/tensho_title.cpp',
     'tests/tensho_ui.cpp',
+    'tests/tensho_update.cpp',
     'tests/tensho_ytt_export.cpp',
     'tests/time.cpp',
     'tests/type_name.cpp',

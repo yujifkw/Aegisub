@@ -66,6 +66,7 @@
 #include "tensho/ui_mode.h"
 #ifdef _WIN32
 #include "tensho/sidebar.h" // Tensho Edition: painel lateral
+#include "tensho/update_button.h"
 #endif
 
 #include <libaegisub/dispatch.h>
@@ -194,6 +195,9 @@ void FrameMain::EnableToolBar(agi::OptionValue const& opt) {
 		if (!GetToolBar()) {
 			toolbar::AttachToolbar(this, "main", context.get(), "Default");
 			GetToolBar()->Realize();
+#ifdef _WIN32
+			tensho::update::Attach(GetToolBar(), context.get()); // Tensho Edition: botão "Atualizar", só com versão nova
+#endif
 		}
 	}
 	else if (wxToolBar *old_tb = GetToolBar()) {

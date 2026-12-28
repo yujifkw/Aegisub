@@ -223,6 +223,7 @@ elif host_machine.system() == 'windows'
         'tensho/tensho_commands.cpp',
         'tensho/theme.cpp',
         'tensho/ui_mode.cpp',
+        'tensho/update_button.cpp',
         'tensho/ytt_export.cpp',
     )
 
